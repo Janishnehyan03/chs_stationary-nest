@@ -1,0 +1,91 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { User, UserDocument } from 'src/users/schemas/user.schema';
+import { CreateTeacherDto, UpdateTeacherDto } from './dto/teacher.dto';
+import { Invoice } from 'src/invoices/schemas/invoice.schema';
+
+@Injectable()
+export class TeachersService {
+  constructor(
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
+    @InjectModel(Invoice.name) private invoiceModel: Model<Invoice>,
+  ) {}
+
+  // ✅ Create Teacher
+  async create(createTeacherDto: CreateTeacherDto): Promise<User> {
+    const newTeacher = new this.userModel({
+      ...createTeacherDto,
+      role: 'teacher', // Ensure the role is set to 'teacher'
+    });
+    return newTeacher.save();
+  }
+
+  // ✅ Get All Teachers
+  async findAll(search?: string): Promise<User[]> {
+    const query: any = { role: 'teacher' }; // Filter by role 'teacher'
+
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: 'i' } }, // Case-insensitive search for name
+      ];
+    }
+
+    // Find teachers
+    const teachers = await this.userModel.find(query).lean();
+
+    // Find invoices and calculate due amounts
+    const teacherIds = teachers.map((teacher) => teacher._id);
+    const invoices = await this.invoiceModel
+      .find({ user: { $in: teacherIds } })
+      .lean();
+
+    // Map due amounts to teachers
+    const dueAmounts = invoices.reduce(
+      (acc, invoice) => {
+        const dueAmount = invoice.totalAmount - invoice.amountPaid;
+        acc[invoice.user.toString()] =
+          (acc[invoice.user.toString()] || 0) + dueAmount;
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+
+    // Append due amounts to teacher objects
+    return teachers.map((teacher) => ({
+      ...teacher,
+      dueAmount: dueAmounts[teacher._id.toString()] || 0,
+    }));
+  }
+
+  // ✅ Get Teacher by ID
+  async findById(id: string): Promise<User> {
+    const teacher = await this.userModel
+      .findOne({ _id: id, role: 'teacher' }) // Filter by role 'teacher'
+      .exec();
+    if (!teacher) throw new NotFoundException('Teacher not found');
+    return teacher;
+  }
+
+  // ✅ Update Teacher
+  async update(id: string, updateTeacherDto: UpdateTeacherDto): Promise<User> {
+    const updatedTeacher = await this.userModel
+      .findOneAndUpdate(
+        { _id: id, role: 'teacher' }, // Filter by role 'teacher'
+        updateTeacherDto,
+        { new: true, runValidators: true },
+      )
+      .exec();
+    if (!updatedTeacher) throw new NotFoundException('Teacher not found');
+    return updatedTeacher;
+  }
+
+  // ✅ Delete Teacher
+  async delete(id: string): Promise<{ message: string }> {
+    const deletedTeacher = await this.userModel
+      .findOneAndDelete({ _id: id, role: 'teacher' }) // Filter by role 'teacher'
+      .exec();
+    if (!deletedTeacher) throw new NotFoundException('Teacher not found');
+    return { message: 'Teacher deleted' };
+  }
+}

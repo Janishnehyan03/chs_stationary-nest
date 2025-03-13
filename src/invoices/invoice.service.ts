@@ -1,0 +1,533 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { format } from 'fast-csv';
+import { Model } from 'mongoose';
+import * as path from 'path';
+import { Product } from 'src/products/schemas/product.schema';
+import { User } from 'src/users/schemas/user.schema';
+import { CreateInvoiceDto } from './dto/invoice.dto';
+import { Invoice } from './schemas/invoice.schema';
+import * as fs from 'fs';
+
+@Injectable()
+export class InvoiceService {
+  constructor(
+    @InjectModel(Invoice.name) private invoiceModel: Model<Invoice>,
+    @InjectModel(Product.name) private productModel: Model<Product>,
+    @InjectModel(User.name) private userModel: Model<User>,
+  ) {}
+
+  async create(invoiceDto: CreateInvoiceDto): Promise<Invoice> {
+    const { user, items, totalAmount } = invoiceDto;
+
+    // Validate required fields
+    if (!user) {
+      throw new BadRequestException('User ID is required.');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new BadRequestException('Items cannot be empty.');
+    }
+    if (totalAmount < 0) {
+      throw new BadRequestException('Total amount cannot be negative.');
+    }
+
+    // Fetch the user to check their role
+    const existingUser = await this.userModel.findById(user);
+    if (!existingUser) {
+      throw new NotFoundException('User not found.');
+    }
+    if (existingUser.role === 'admin') {
+      throw new ForbiddenException('Admins are not allowed for invoices.');
+    }
+
+    const session = await this.invoiceModel.db.startSession();
+    session.startTransaction();
+
+    try {
+      // Validate and update stock
+      for (const item of items) {
+        if (!item.product) {
+          throw new BadRequestException(
+            'Each item must have a valid product ID.',
+          );
+        }
+        if (!item.quantity || item.quantity <= 0) {
+          throw new BadRequestException(
+            'Each item must have a valid quantity greater than 0.',
+          );
+        }
+        if (!item.price || item.price < 0) {
+          throw new BadRequestException(
+            'Each item must have a valid price (non-negative).',
+          );
+        }
+
+        // Fetch the product
+        const product = await this.productModel
+          .findById(item.product)
+          .session(session);
+        if (!product) {
+          throw new NotFoundException(
+            `Product with ID ${item.product} not found.`,
+          );
+        }
+        if (product.stock < item.quantity) {
+          throw new BadRequestException(
+            `Insufficient stock for ${product.title}. Available: ${product.stock}, Requested: ${item.quantity}`,
+          );
+        }
+
+        // Deduct stock
+        product.stock -= item.quantity;
+        await product.save({ session });
+      }
+
+      // Create the invoice
+      const newInvoice = new this.invoiceModel(invoiceDto);
+      const savedInvoice = await newInvoice.save({ session });
+
+      // Commit the transaction
+      await session.commitTransaction();
+      session.endSession();
+
+      return savedInvoice;
+    } catch (error) {
+      await session.abortTransaction();
+      session.endSession();
+      throw new InternalServerErrorException(
+        `Invoice creation failed: ${error.message}`,
+      );
+    }
+  }
+
+  async findAll(): Promise<Invoice[]> {
+    return await this.invoiceModel
+      .find()
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .populate({
+        path: 'user',
+        populate: {
+          path: 'class',
+        },
+      })
+      .populate('items.product');
+  }
+
+  async findOne(id: string): Promise<Invoice> {
+    const invoice = await this.invoiceModel.findById(id);
+    if (!invoice) {
+      throw new Error('Invoice not found');
+    }
+    return invoice;
+  }
+
+  async update(id: string, invoiceDto: CreateInvoiceDto): Promise<Invoice> {
+    const { user, items, totalAmount } = invoiceDto;
+
+    if (!user) {
+      throw new BadRequestException('User ID is required.');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new BadRequestException('Items cannot be empty.');
+    }
+    if (totalAmount < 0) {
+      throw new BadRequestException('Total amount cannot be negative.');
+    }
+
+    const session = await this.invoiceModel.db.startSession();
+    session.startTransaction();
+
+    try {
+      const existingInvoice = await this.invoiceModel
+        .findById(id)
+        .session(session);
+
+      if (!existingInvoice) {
+        throw new NotFoundException(`Invoice with ID ${id} not found.`);
+      }
+
+      // Prevent editing if the invoice is already paid
+      if (existingInvoice.status === 'paid') {
+        throw new ForbiddenException('Paid invoices cannot be edited.');
+      }
+
+      // Restore previous stock before updating
+      for (const oldItem of existingInvoice.items) {
+        const oldProduct = await this.productModel
+          .findById(oldItem.product)
+          .session(session);
+        if (oldProduct) {
+          oldProduct.stock += oldItem.quantity; // Revert old quantity
+          await oldProduct.save({ session });
+        }
+      }
+
+      // Validate and update stock with new items
+      for (const newItem of items) {
+        if (!newItem.product) {
+          throw new BadRequestException(
+            'Each item must have a valid product ID.',
+          );
+        }
+        if (!newItem.quantity || newItem.quantity <= 0) {
+          throw new BadRequestException(
+            'Each item must have a valid quantity greater than 0.',
+          );
+        }
+        if (!newItem.price || newItem.price < 0) {
+          throw new BadRequestException(
+            'Each item must have a valid price (non-negative).',
+          );
+        }
+
+        const product = await this.productModel
+          .findById(newItem.product)
+          .session(session);
+        if (!product) {
+          throw new NotFoundException(
+            `Product with ID ${newItem.product} not found.`,
+          );
+        }
+        if (product.stock < newItem.quantity) {
+          throw new BadRequestException(
+            `Insufficient stock for ${product.title}. Available: ${product.stock}, Requested: ${newItem.quantity}`,
+          );
+        }
+
+        // Deduct new stock
+        product.stock -= newItem.quantity;
+        await product.save({ session });
+      }
+
+      // Update invoice
+      const updatedInvoice = await this.invoiceModel.findByIdAndUpdate(
+        id,
+        { user, items, totalAmount },
+        { new: true, session },
+      );
+
+      await session.commitTransaction();
+      session.endSession();
+
+      if (!updatedInvoice) {
+        throw new NotFoundException(`Invoice with ID ${id} not found.`);
+      }
+      return updatedInvoice;
+    } catch (error) {
+      await session.abortTransaction();
+      session.endSession();
+      throw new InternalServerErrorException(
+        `Invoice update failed: ${error.message}`,
+      );
+    }
+  }
+
+  async findInvoicesByUserId(userId: string): Promise<{
+    invoices: Invoice[];
+    totalPaidAmount: number;
+    totalDueAmount: number;
+  }> {
+    const invoices = await this.invoiceModel
+      .find({ user: userId })
+      .populate('user')
+      .populate('items.product')
+      .sort({ createdAt: -1 })
+      .exec();
+
+    const totalPaidAmount = invoices.reduce(
+      (sum, invoice) => sum + (invoice.amountPaid || 0),
+      0,
+    );
+
+    const totalDueAmount = invoices.reduce(
+      (sum, invoice) => sum + (invoice.totalAmount - invoice.amountPaid),
+      0,
+    );
+
+    return { invoices, totalPaidAmount, totalDueAmount };
+  }
+
+  async payInvoice(
+    id: string,
+    amount: number,
+    useBalance: boolean = false,
+  ): Promise<Invoice> {
+    const session = await this.invoiceModel.db.startSession();
+    session.startTransaction();
+
+    try {
+      // Find the invoice and student within the transaction
+      const invoice = await this.invoiceModel.findById(id).session(session);
+      if (!invoice) {
+        throw new NotFoundException(`Invoice with ID ${id} not found.`);
+      }
+
+      const student = await this.userModel
+        .findById(invoice.user)
+        .session(session);
+      if (!student) {
+        throw new NotFoundException(
+          `Student with ID ${invoice.user} not found.`,
+        );
+      }
+
+      // Ensure amountPaid and balance are valid numbers
+      invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
+      student.balance = Math.round(Number(student.balance) || 0);
+
+      const totalDue = invoice.totalAmount - invoice.amountPaid;
+      let amountToPay = Math.round(Number(amount) || 0);
+
+      // Validate the payment amount
+      if (amountToPay <= 0) {
+        throw new BadRequestException(
+          'Amount to pay must be greater than zero.',
+        );
+      }
+      if (amountToPay > totalDue) {
+        throw new BadRequestException(
+          `Amount to pay (₹${amountToPay}) exceeds the total due amount (₹${totalDue}).`,
+        );
+      }
+
+      // Deduct from student's balance if applicable
+      if (useBalance && student.balance > 0) {
+        console.log('Using balance:', useBalance);
+        console.log('Student balance before deduction:', student.balance);
+
+        const deduction = Math.min(student.balance, amountToPay);
+        student.balance -= deduction;
+        amountToPay -= deduction;
+
+        // Ensure the deducted amount is added to invoice.amountPaid
+        invoice.amountPaid += deduction;
+
+        console.log('Deducted from balance:', deduction);
+        console.log('Remaining amount to pay:', amountToPay);
+      }
+
+      // Ensure amountToPay is non-negative
+      if (amountToPay < 0) {
+        throw new InternalServerErrorException('Invalid payment calculation.');
+      }
+
+      // Apply the remaining payment to the invoice
+      invoice.amountPaid += amountToPay;
+
+      // Update invoice status
+      if (invoice.amountPaid >= invoice.totalAmount) {
+        invoice.status = 'paid';
+      } else if (invoice.amountPaid > 0) {
+        invoice.status = 'unpaid'; // Indicate partial payment
+      } else {
+        invoice.status = 'unpaid';
+      }
+
+      // Save changes within the transaction
+      await invoice.save({ session });
+      await student.save({ session });
+
+      // Commit the transaction
+      await session.commitTransaction();
+      session.endSession();
+
+      return invoice;
+    } catch (error) {
+      // Rollback the transaction on error
+      await session.abortTransaction();
+      session.endSession();
+
+      console.error('Error in payInvoice:', error);
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error; // Re-throw known exceptions
+      }
+      throw new InternalServerErrorException(
+        'An error occurred while processing the payment.',
+      );
+    }
+  }
+
+  // invoice overview= total amount, total paid, total due
+  async getInvoiceOverview(
+    filter?: 'day' | 'week' | 'month',
+    startDate?: string,
+    endDate?: string,
+  ): Promise<any> {
+    const now = new Date();
+    let start: Date;
+    let end: Date = new Date();
+
+    if (startDate) {
+      start = new Date(startDate);
+    } else {
+      switch (filter) {
+        case 'day':
+          start = new Date(now.setHours(0, 0, 0, 0));
+          break;
+        case 'week':
+          start = new Date(now.setDate(now.getDate() - now.getDay()));
+          break;
+        case 'month':
+          start = new Date(now.getFullYear(), now.getMonth(), 1);
+          break;
+        default:
+          start = new Date(0); // Default to epoch if no filter is provided
+      }
+    }
+
+    if (endDate) {
+      end = new Date(endDate);
+    }
+
+    const matchStage = {
+      createdAt: { $gte: start, $lte: end },
+    };
+
+    const totalAmount = await this.invoiceModel.aggregate([
+      { $match: matchStage },
+      {
+        $group: {
+          _id: null,
+          totalAmount: { $sum: '$totalAmount' },
+        },
+      },
+    ]);
+
+    const totalPaid = await this.invoiceModel.aggregate([
+      { $match: matchStage },
+      {
+        $group: {
+          _id: null,
+          totalPaid: { $sum: '$amountPaid' },
+        },
+      },
+    ]);
+
+    const totalDue = await this.invoiceModel.aggregate([
+      { $match: matchStage },
+      {
+        $group: {
+          _id: null,
+          totalDue: { $sum: { $subtract: ['$totalAmount', '$amountPaid'] } },
+        },
+      },
+    ]);
+
+    const totalStudentBalance = await this.userModel.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalBalance: { $sum: '$balance' },
+        },
+      },
+    ]);
+
+    return {
+      totalAmount: totalAmount[0]?.totalAmount || 0,
+      totalDue: totalDue[0]?.totalDue || 0,
+      totalStudentBalance: totalStudentBalance[0]?.totalBalance || 0,
+      totalPaid: totalPaid[0]?.totalPaid || 0,
+    };
+  }
+  
+  async getInvoicesByClass(classId: string): Promise<{
+    invoices: any[];
+    totalDueAmount: number;
+  }> {
+    // Fetch invoices where the user (student) belongs to the given class
+    const invoices = await this.invoiceModel
+      .find({ user: { $exists: true }, status: 'unpaid' })
+      .populate({
+        path: 'user',
+        select: 'name class admissionNumber',
+        populate: { path: 'class', select: 'name section' },
+      })
+      .populate({
+        path: 'items.product',
+        model: 'Product',
+        select: 'title price',
+      })
+      .exec();
+
+    // Filter invoices for the given class
+    const filteredInvoices = invoices.filter((invoice: any) => {
+      const userClassId =
+        invoice.user?.class && invoice.user.class._id
+          ? invoice.user.class._id.toString()
+          : invoice.user?.class?.toString();
+
+      return userClassId === classId;
+    });
+
+    if (filteredInvoices.length === 0) {
+      throw new NotFoundException('No invoices found for this class');
+    }
+
+    // Group invoices by student
+    const studentInvoiceMap = new Map();
+
+    filteredInvoices.forEach((invoice: any) => {
+      const studentId = invoice.user._id.toString();
+
+      if (!studentInvoiceMap.has(studentId)) {
+        studentInvoiceMap.set(studentId, {
+          student: invoice.user,
+          items: [],
+          totalAmount: 0,
+          amountPaid: 0,
+          dueAmount: 0,
+        });
+      }
+
+      const studentInvoice = studentInvoiceMap.get(studentId);
+
+      // Add items to the student's invoice
+      invoice.items.forEach((item) => {
+        studentInvoice.items.push({
+          product: item.product,
+          quantity: item.quantity,
+          total: (item.product.price * item.quantity).toFixed(2),
+        });
+      });
+
+      // Update totals
+      studentInvoice.totalAmount += invoice.totalAmount;
+      studentInvoice.amountPaid += invoice.amountPaid;
+      studentInvoice.dueAmount += invoice.totalAmount - invoice.amountPaid;
+    });
+
+    // Format invoice data
+    const invoiceData = Array.from(studentInvoiceMap.values()).map(
+      (studentInvoice) => ({
+        date: new Date().toISOString().split('T')[0], // Use current date or invoice date if available
+        student: studentInvoice.student,
+        items: studentInvoice.items,
+        totalAmount: studentInvoice.totalAmount.toFixed(2),
+        amountPaid: studentInvoice.amountPaid.toFixed(2),
+        dueAmount: studentInvoice.dueAmount.toFixed(2),
+      }),
+    );
+
+    // Calculate total due amount for the class
+    const totalDueAmount = invoiceData.reduce(
+      (sum, invoice) => sum + parseFloat(invoice.dueAmount),
+      0,
+    );
+
+    return { invoices: invoiceData, totalDueAmount };
+  }
+
+  async delete(id: string): Promise<any> {
+    return await this.invoiceModel.findByIdAndDelete(id);
+  }
+}
