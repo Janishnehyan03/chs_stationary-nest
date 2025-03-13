@@ -11,9 +11,12 @@ async function bootstrap() {
   app.use(morgan('dev'));
   app.use(
     cors({
-      origin: ['http://localhost:5173'],
+      origin: [
+        'http://localhost:5173',
+        'https://chs-stationary-client.vercel.app/',
+      ],
       credentials: true,
-    })
+    }),
   );
 
   const PORT = process.env.PORT || 5000;
