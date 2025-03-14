@@ -23,6 +23,8 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
   async createUser(@Body() createUserDto: CreateUserDto) {
     try {
       return await this.usersService.createUser(createUserDto);

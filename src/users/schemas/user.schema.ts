@@ -44,14 +44,6 @@ export class User {
   balance?: number;
 
   @Prop({
-    unique: true,
-    required: function () {
-      return this.role === 'admin'; // Required only for admin
-    },
-  })
-  email?: string;
-
-  @Prop({
     required: function () {
       return this.role === 'teacher'; // Required only for teachers
     },

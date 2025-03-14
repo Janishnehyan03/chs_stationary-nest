@@ -49,25 +49,39 @@ export class StudentsService {
     // Find invoices and calculate due amounts
     const studentIds = students.map((student) => student._id);
     const invoices = await this.invoiceModel
-      .find({ user: { $in: studentIds } })
-      .lean();
+      .find({ user: { $in: studentIds }, status: 'unpaid' })
+      .populate({
+        path: 'user',
+        populate: {
+          path: 'class',
+        },
+      })
+      .populate('items.product')
+      .lean(); // lean() for better performance
 
-    // Map due amounts to students
-    const dueAmounts = invoices.reduce(
-      (acc, invoice) => {
-        const dueAmount = invoice.totalAmount - invoice.amountPaid;
-        acc[invoice.user.toString()] =
-          (acc[invoice.user.toString()] || 0) + dueAmount;
-        return acc;
-      },
-      {} as Record<string, number>,
-    );
+    // Append due amounts and invoices to student objects
+    return students.map((student) => {
+      const studentInvoices = invoices.filter(
+        (invoice) =>
+          invoice.user &&
+          typeof invoice.user === 'object' &&
+          '_id' in invoice.user &&
+          (invoice.user as any)._id.toString() === student._id.toString(),
+      );
 
-    // Append due amounts to student objects
-    return students.map((student) => ({
-      ...student,
-      dueAmount: dueAmounts[student._id.toString()] || 0,
-    }));
+      // Calculate due amount for the student
+      const dueAmount = studentInvoices.reduce(
+        (total, invoice) =>
+          total + (invoice.totalAmount - (invoice.amountPaid || 0)),
+        0,
+      );
+
+      return {
+        ...student,
+        dueAmount, // Correct due amount calculation
+        invoices: studentInvoices,
+      };
+    });
   }
 
   // Get student by ID

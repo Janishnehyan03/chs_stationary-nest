@@ -6,14 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { format } from 'fast-csv';
 import { Model } from 'mongoose';
-import * as path from 'path';
 import { Product } from 'src/products/schemas/product.schema';
 import { User } from 'src/users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { Invoice } from './schemas/invoice.schema';
-import * as fs from 'fs';
 
 @Injectable()
 export class InvoiceService {
@@ -129,16 +126,13 @@ export class InvoiceService {
   }
 
   async update(id: string, invoiceDto: CreateInvoiceDto): Promise<Invoice> {
-    const { user, items, totalAmount } = invoiceDto;
+    const { user, items } = invoiceDto;
 
     if (!user) {
       throw new BadRequestException('User ID is required.');
     }
     if (!Array.isArray(items) || items.length === 0) {
       throw new BadRequestException('Items cannot be empty.');
-    }
-    if (totalAmount < 0) {
-      throw new BadRequestException('Total amount cannot be negative.');
     }
 
     const session = await this.invoiceModel.db.startSession();
@@ -170,6 +164,7 @@ export class InvoiceService {
       }
 
       // Validate and update stock with new items
+      let totalAmount = 0; // Initialize total amount
       for (const newItem of items) {
         if (!newItem.product) {
           throw new BadRequestException(
@@ -204,9 +199,12 @@ export class InvoiceService {
         // Deduct new stock
         product.stock -= newItem.quantity;
         await product.save({ session });
+
+        // Calculate total amount
+        totalAmount += newItem.quantity * newItem.price;
       }
 
-      // Update invoice
+      // Update invoice with new items and recalculated totalAmount
       const updatedInvoice = await this.invoiceModel.findByIdAndUpdate(
         id,
         { user, items, totalAmount },
@@ -439,7 +437,7 @@ export class InvoiceService {
       totalPaid: totalPaid[0]?.totalPaid || 0,
     };
   }
-  
+
   async getInvoicesByClass(classId: string): Promise<{
     invoices: any[];
     totalDueAmount: number;
