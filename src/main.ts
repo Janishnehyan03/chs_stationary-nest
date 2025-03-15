@@ -13,7 +13,7 @@ async function bootstrap() {
     cors({
       origin: [
         'http://localhost:5173',
-        'https://chs-stationary-client.vercel.app',
+        'https://chs-stationery-client.vercel.app',
       ],
       credentials: true,
     }),
