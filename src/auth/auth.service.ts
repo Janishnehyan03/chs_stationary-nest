@@ -24,6 +24,7 @@ export class AuthService {
 
     // ✅ Securely compare password using argon2
     const isPasswordValid = await argon2.verify(user.password, pass);
+   
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -36,7 +37,6 @@ export class AuthService {
     return { access_token };
   }
   async validateUser(payload: any) {
-    console.log('payload', payload);
     return await this.usersService.findOne(payload.name);
   }
   async logout(user: any) {

@@ -20,6 +20,8 @@ export class User {
     enum: ['super-admin', 'admin', 'teacher', 'student'],
   })
   role: string;
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Permission' }], default: [] })
+  permissions: Types.ObjectId[]; // Reference to Permission documents
 
   // Fields specific to students
   @Prop({

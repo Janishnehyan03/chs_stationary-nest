@@ -1,4 +1,5 @@
 import { IsNotEmpty, IsString } from 'class-validator';
+import { Types } from 'mongoose';
 
 export class CreateUserDto {
   @IsString()
@@ -11,6 +12,9 @@ export class CreateUserDto {
 
   @IsString()
   role: string;
+
+  @IsString({ each: true })
+  permissions: Types.ObjectId[];
 }
 
 export class UpdateUserDto {
@@ -22,6 +26,8 @@ export class UpdateUserDto {
 
   @IsString()
   role?: string;
+  @IsString({ each: true })
+  permissions?: Types.ObjectId[];
 }
 
 export class LoginUserDto {

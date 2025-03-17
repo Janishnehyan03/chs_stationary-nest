@@ -1,44 +1,52 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Param,
-  Put,
+  Controller,
   Delete,
+  Get,
+  HttpException,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
+import { CheckPermission } from 'src/permissions/check-permission.decorator';
 import { ClassesService } from './classes.service';
 import { CreateClassDto, UpdateClassDto } from './dto/class.dto';
-import { Roles } from 'src/roles/roles.decorator';
-import { Role } from 'src/roles/roles.enum';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { RolesGuard } from 'src/roles/roles.guard';
 
 @Controller('classes')
 export class ClassesController {
   constructor(private readonly classesService: ClassesService) {}
 
   @Post()
+  @CheckPermission('create:class')
+  @UseGuards(AuthGuard)
   async create(@Body() createClassDto: CreateClassDto) {
-    return this.classesService.create(createClassDto);
+    try {
+      return await this.classesService.create(createClassDto);
+    } catch (error) {
+      throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
+    }
   }
 
   @Get()
+  @CheckPermission('read:class')
+  @UseGuards(AuthGuard)
   async findAll() {
     return this.classesService.findAll();
   }
 
   @Get(':id')
-  @Roles(Role.Admin)
-  @UseGuards(AuthGuard, RolesGuard)
+  @CheckPermission('read:class')
+  @UseGuards(AuthGuard)
   async findById(@Param('id') id: string) {
     return this.classesService.findById(id);
   }
 
   @Put(':id')
-  @Roles(Role.Admin)
-  @UseGuards(AuthGuard, RolesGuard)
+  @CheckPermission('update:class')
+  @UseGuards(AuthGuard)
   async update(
     @Param('id') id: string,
     @Body() updateClassDto: UpdateClassDto,
@@ -47,8 +55,8 @@ export class ClassesController {
   }
 
   @Delete(':id')
-  @Roles(Role.Admin)
-  @UseGuards(AuthGuard, RolesGuard)
+  @CheckPermission('delete:class')
+  @UseGuards(AuthGuard)
   async delete(@Param('id') id: string) {
     return this.classesService.delete(id);
   }

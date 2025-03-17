@@ -38,6 +38,7 @@
     "mongoose": "^8.12.1",
     "morgan": "^1.10.0",
     "nest-commander": "^3.16.1",
+    "nestjs-console": "^10.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },

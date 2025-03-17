@@ -47,19 +47,34 @@ export class UsersService {
         ],
         role: { $regex: role || '', $options: 'i' },
       })
-      .select('-password');
+      .select('-password')
+      .populate({
+        path: 'permissions',
+        model: 'Permission', // Ensure this matches the model name in your schema
+      });
   }
 
   async getUserById(id: string): Promise<Omit<User, 'password'>> {
-    const user = await this.userModel.findById(id).select('-password');
+    const user = await this.userModel
+      .findById(id)
+      .select('-password')
+      .populate({
+        path: 'permissions',
+        model: 'Permission', // Ensure this matches the model name in your schema
+      });
     if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
   async findOne(username: string): Promise<UserDocument> {
-    let user = await this.userModel.findOne({
-      name: username,
-    });
+    let user = await this.userModel
+      .findOne({
+        name: username,
+      })
+      .populate({
+        path: 'permissions',
+        model: 'Permission',
+      });
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
@@ -71,18 +86,34 @@ export class UsersService {
     id: string,
     updateUserDto: UpdateUserDto,
   ): Promise<{ message: string }> {
-    const { name, password, role } = updateUserDto;
+    const { name, password, role, permissions } = updateUserDto;
 
     const user = await this.userModel.findById(id);
     if (!user) throw new NotFoundException('User not found');
 
+    // Update user fields
     user.name = name || user.name;
     user.role = role || user.role;
 
+    // Update permissions if provided
+    if (permissions) {
+      if (!Array.isArray(permissions)) {
+        throw new BadRequestException('Permissions must be an array');
+      }
+
+      // Ensure permissions are valid strings
+      const filteredPermissions = permissions.filter(
+        (p) => typeof p === 'string',
+      );
+      user.permissions = filteredPermissions;
+    }
+
+    // Update password if provided
     if (password) {
       user.password = await argon2.hash(password);
     }
 
+    // Save the updated user
     await user.save();
     return { message: 'User updated successfully' };
   }
