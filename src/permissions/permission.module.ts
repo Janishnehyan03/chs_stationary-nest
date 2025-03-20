@@ -14,5 +14,6 @@ import { UsersModule } from 'src/users/users.module';
     ]),
     UsersModule
   ],
+  exports: [PermissionsService],
 })
 export class PermissionModule {}

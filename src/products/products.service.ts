@@ -9,7 +9,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 export class ProductsService {
   constructor(
     @InjectModel(Product.name) private productModel: Model<ProductDocument>,
-  ) {}
+  ) { }
 
   // ✅ Get all products
   async findAll(search: string): Promise<Product[]> {
@@ -34,6 +34,12 @@ export class ProductsService {
     return this.productModel.create(createProductDto);
   }
 
+  // ✅ Create multiple products in bulk
+  async createBulkProducts(createProductDtos: CreateProductDto[]): Promise<Product[]> {
+    const createdProducts = await this.productModel.insertMany(createProductDtos);
+    return createdProducts.map(product => product.toObject() as Product);
+  }
+  
   // ✅ Update a product by ID
   async update(
     id: string,

@@ -27,5 +27,6 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     PermissionModule,
   ],
+
 })
-export class AppModule {}
+export class AppModule { }

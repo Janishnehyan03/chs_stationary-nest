@@ -4,10 +4,13 @@ import { ProductsService } from './products.service';
 import { ProductsController } from './products.controller';
 import { Product, ProductSchema } from './schemas/product.schema';
 import { UsersModule } from 'src/users/users.module';
+import { PermissionModule } from 'src/permissions/permission.module';
 
 @Module({
-  imports: [UsersModule, MongooseModule.forFeature([{ name: Product.name, schema: ProductSchema }])],
+  imports: [
+    PermissionModule,
+    UsersModule, MongooseModule.forFeature([{ name: Product.name, schema: ProductSchema }])],
   controllers: [ProductsController],
   providers: [ProductsService],
 })
-export class ProductsModule {}
+export class ProductsModule { }

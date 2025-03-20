@@ -5,10 +5,12 @@ import { TeachersController } from './teachers.controller';
 import { User, UserSchema } from 'src/users/schemas/user.schema';
 import { Invoice, InvoiceSchema } from 'src/invoices/schemas/invoice.schema';
 import { UsersModule } from 'src/users/users.module';
+import { PermissionModule } from 'src/permissions/permission.module';
 
 @Module({
   imports: [
     UsersModule,
+    PermissionModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       {

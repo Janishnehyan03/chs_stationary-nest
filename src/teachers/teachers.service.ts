@@ -10,7 +10,7 @@ export class TeachersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(Invoice.name) private invoiceModel: Model<Invoice>,
-  ) {}
+  ) { }
 
   // ✅ Create Teacher
   async create(createTeacherDto: CreateTeacherDto): Promise<User> {
@@ -20,6 +20,14 @@ export class TeachersService {
     });
     return newTeacher.save();
   }
+  async createBulkTeachers(teacherData: Partial<User>[]): Promise<User[]> {
+    const teachers = teacherData.map((teacher) => ({
+      ...teacher,
+      role: 'teacher', // Ensure the role is set to 'student'
+    }));
+    return this.userModel.insertMany(teachers) as unknown as User[];
+  }
+
 
   // ✅ Get All Teachers
   async findAll(search?: string): Promise<User[]> {
