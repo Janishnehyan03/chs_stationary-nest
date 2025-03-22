@@ -1,6 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
-import { Shop } from '../shop/shop.schema';
 
 @Schema({ timestamps: true })
 export class Purchase extends Document {
@@ -9,6 +8,9 @@ export class Purchase extends Document {
 
     @Prop({ required: true })
     price: number;
+
+    @Prop({ required: true })
+    purchasedBy: string;
 
     @Prop({ required: true, enum: ['Cash', 'Online'] })
     paymentMethod: string; // Cash, UPI, Bank Transfer

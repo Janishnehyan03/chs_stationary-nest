@@ -38,6 +38,10 @@ export class PurchaseController {
         return this.purchaseService.updatePurchase(purchaseId, { billUrl: uploadResult.secure_url });
     }
 
+    @Put(':id')
+    async updatePurchase(@Param('id') id: string, @Body() purchaseData: any) {
+        return this.purchaseService.updatePurchase(id, purchaseData);
+    }
     @Delete(':id')
     async deletePurchase(@Param('id') id: string) {
         return this.purchaseService.deletePurchase(id);
