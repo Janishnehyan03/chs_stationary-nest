@@ -13,7 +13,7 @@ import { InjectModel } from '@nestjs/mongoose';
 
 @Injectable()
 export class UsersService {
-  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
+  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) { }
 
   async createUser(createUserDto: CreateUserDto): Promise<{ message: string }> {
     const { name, password, role } = createUserDto;
@@ -43,7 +43,8 @@ export class UsersService {
       .find({
         $or: [
           { name: { $regex: search || '', $options: 'i' } },
-          { admissionNumber: { $regex: search || '', $options: 'i' } },
+          // { admissionNumber: { $regex: search || '', $options: 'i' } },
+          { phone: { $regex: search || '', $options: 'i' } },
         ],
         role: { $regex: role || '', $options: 'i' },
       })
@@ -53,6 +54,8 @@ export class UsersService {
         model: 'Permission', // Ensure this matches the model name in your schema
       });
   }
+
+
 
   async getUserById(id: string): Promise<Omit<User, 'password'>> {
     const user = await this.userModel

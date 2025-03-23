@@ -34,7 +34,7 @@ export class PurchaseController {
         // Upload file to Cloudinary
         const uploadResult = await this.cloudinaryService.uploadFile(file) as { secure_url: string };
 
-        // Update purchase with Cloudinary URL
+        // Update purchase with Cloudinary URL 
         return this.purchaseService.updatePurchase(purchaseId, { billUrl: uploadResult.secure_url });
     }
 
