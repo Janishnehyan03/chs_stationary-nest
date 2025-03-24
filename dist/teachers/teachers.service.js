@@ -46,21 +46,33 @@ let TeachersService = class TeachersService {
                 { name: { $regex: search, $options: 'i' } },
             ];
         }
-        const teachers = await this.userModel.find(query).lean();
+        const teachers = await this.userModel
+            .find(query)
+            .populate('class', 'name section')
+            .lean();
         const teacherIds = teachers.map((teacher) => teacher._id);
         const invoices = await this.invoiceModel
-            .find({ user: { $in: teacherIds } })
+            .find({ user: { $in: teacherIds }, status: 'unpaid' })
+            .populate({
+            path: 'user',
+            populate: {
+                path: 'class',
+            },
+        })
+            .populate('items.product')
             .lean();
-        const dueAmounts = invoices.reduce((acc, invoice) => {
-            const dueAmount = invoice.totalAmount - invoice.amountPaid;
-            acc[invoice.user.toString()] =
-                (acc[invoice.user.toString()] || 0) + dueAmount;
-            return acc;
-        }, {});
-        return teachers.map((teacher) => ({
-            ...teacher,
-            dueAmount: dueAmounts[teacher._id.toString()] || 0,
-        }));
+        return teachers.map((teacher) => {
+            const teacherInvoices = invoices.filter((invoice) => invoice.user &&
+                typeof invoice.user === 'object' &&
+                '_id' in invoice.user &&
+                invoice.user._id.toString() === teacher._id.toString());
+            const dueAmount = teacherInvoices.reduce((total, invoice) => total + (invoice.totalAmount - (invoice.amountPaid || 0)), 0);
+            return {
+                ...teacher,
+                dueAmount,
+                invoices: teacherInvoices,
+            };
+        });
     }
     async findById(id) {
         const teacher = await this.userModel

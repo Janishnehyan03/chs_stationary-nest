@@ -10,7 +10,7 @@ export class TeachersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(Invoice.name) private invoiceModel: Model<Invoice>,
-  ) { }
+  ) {}
 
   // ✅ Create Teacher
   async create(createTeacherDto: CreateTeacherDto): Promise<User> {
@@ -28,7 +28,6 @@ export class TeachersService {
     return this.userModel.insertMany(teachers) as unknown as User[];
   }
 
-
   // ✅ Get All Teachers
   async findAll(search?: string): Promise<User[]> {
     const query: any = { role: 'teacher' }; // Filter by role 'teacher'
@@ -40,30 +39,47 @@ export class TeachersService {
     }
 
     // Find teachers
-    const teachers = await this.userModel.find(query).lean();
+    const teachers = await this.userModel
+      .find(query)
+      .populate('class', 'name section')
+      .lean();
 
     // Find invoices and calculate due amounts
     const teacherIds = teachers.map((teacher) => teacher._id);
     const invoices = await this.invoiceModel
-      .find({ user: { $in: teacherIds } })
-      .lean();
+      .find({ user: { $in: teacherIds }, status: 'unpaid' })
+      .populate({
+        path: 'user',
+        populate: {
+          path: 'class',
+        },
+      })
+      .populate('items.product')
+      .lean(); // lean() for better performance
 
-    // Map due amounts to teachers
-    const dueAmounts = invoices.reduce(
-      (acc, invoice) => {
-        const dueAmount = invoice.totalAmount - invoice.amountPaid;
-        acc[invoice.user.toString()] =
-          (acc[invoice.user.toString()] || 0) + dueAmount;
-        return acc;
-      },
-      {} as Record<string, number>,
-    );
+    // Append due amounts and invoices to teacher objects
+    return teachers.map((teacher) => {
+      const teacherInvoices = invoices.filter(
+        (invoice) =>
+          invoice.user &&
+          typeof invoice.user === 'object' &&
+          '_id' in invoice.user &&
+          (invoice.user as any)._id.toString() === teacher._id.toString(),
+      );
 
-    // Append due amounts to teacher objects
-    return teachers.map((teacher) => ({
-      ...teacher,
-      dueAmount: dueAmounts[teacher._id.toString()] || 0,
-    }));
+      // Calculate due amount for the teacher
+      const dueAmount = teacherInvoices.reduce(
+        (total, invoice) =>
+          total + (invoice.totalAmount - (invoice.amountPaid || 0)),
+        0,
+      );
+
+      return {
+        ...teacher,
+        dueAmount, // Correct due amount calculation
+        invoices: teacherInvoices,
+      };
+    });
   }
 
   // ✅ Get Teacher by ID

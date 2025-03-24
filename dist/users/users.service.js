@@ -43,6 +43,7 @@ let UsersService = class UsersService {
             .find({
             $or: [
                 { name: { $regex: search || '', $options: 'i' } },
+                { admissionNumber: { $regex: search || '', $options: 'i' } },
                 { phone: { $regex: search || '', $options: 'i' } },
             ],
             role: { $regex: role || '', $options: 'i' },
@@ -51,7 +52,8 @@ let UsersService = class UsersService {
             .populate({
             path: 'permissions',
             model: 'Permission',
-        });
+        })
+            .populate('class');
     }
     async getUserById(id) {
         const user = await this.userModel
