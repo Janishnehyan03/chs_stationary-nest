@@ -12,6 +12,7 @@ async function bootstrap() {
         origin: [
             'http://localhost:5173',
             'https://chs-stationery-client.vercel.app',
+            'https://chsstationery.shop'
         ],
         credentials: true,
     }));
