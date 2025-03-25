@@ -5,6 +5,50 @@ export declare class InvoiceController {
     create(invoiceDto: any): Promise<import("./schemas/invoice.schema").Invoice>;
     findAll(): Promise<import("./schemas/invoice.schema").Invoice[]>;
     findOne(id: string): Promise<import("./schemas/invoice.schema").Invoice>;
+    getAllPurchases(page?: number, limit?: number, search?: string): Promise<{
+        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+            _id: unknown;
+        }> & {
+            __v: number;
+        })[];
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    }>;
+    getAllPaidInvoices(page?: number, limit?: number, search?: string): Promise<{
+        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+            _id: unknown;
+        }> & {
+            __v: number;
+        })[];
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    }>;
+    getAllDueInvoices(page?: number, limit?: number, search?: string): Promise<{
+        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+            _id: unknown;
+        }> & {
+            __v: number;
+        })[];
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    }>;
+    getStudentBalances(page?: number, limit?: number, search?: string): Promise<{
+        data: (import("mongoose").Document<unknown, {}, import("../users/schemas/user.schema").User> & import("../users/schemas/user.schema").User & {
+            _id: import("mongoose").Types.ObjectId;
+        } & {
+            __v: number;
+        })[];
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    }>;
     update(id: string, invoiceDto: any): Promise<import("./schemas/invoice.schema").Invoice>;
     delete(id: string): Promise<any>;
     getInvoicesByUserId(userId: string): Promise<{

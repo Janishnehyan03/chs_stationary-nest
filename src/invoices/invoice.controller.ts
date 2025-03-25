@@ -40,6 +40,70 @@ export class InvoiceController {
     return this.invoiceService.findOne(id);
   }
 
+
+  @Get('purchases/all')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async getAllPurchases(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('search') search?: string
+  ) {
+    return this.invoiceService.getAllPurchases({
+      page,
+      limit,
+      search,
+    });
+  }
+
+  // Total Paid - Only paid invoices
+  @Get('paid/all')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async getAllPaidInvoices(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('search') search?: string
+  ) {
+    return this.invoiceService.getPaidInvoices({
+      page,
+      limit,
+      search,
+    });
+  }
+
+  // Total Due - Only unpaid or partially paid invoices
+  @Get('due/all')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async getAllDueInvoices(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('search') search?: string
+  ) {
+    return this.invoiceService.getDueInvoices({
+      page,
+      limit,
+      search,
+    });
+  }
+
+  // Student Balances - Aggregated student balances
+  @Get('students/balances')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async getStudentBalances(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('search') search?: string
+  ) {
+    return this.invoiceService.getStudentBalances({
+      page,
+      limit,
+      search,
+    });
+  }
+  
   @Patch(':id')
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)

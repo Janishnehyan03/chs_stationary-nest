@@ -33,6 +33,34 @@ let InvoiceController = class InvoiceController {
     findOne(id) {
         return this.invoiceService.findOne(id);
     }
+    async getAllPurchases(page = 1, limit = 10, search) {
+        return this.invoiceService.getAllPurchases({
+            page,
+            limit,
+            search,
+        });
+    }
+    async getAllPaidInvoices(page = 1, limit = 10, search) {
+        return this.invoiceService.getPaidInvoices({
+            page,
+            limit,
+            search,
+        });
+    }
+    async getAllDueInvoices(page = 1, limit = 10, search) {
+        return this.invoiceService.getDueInvoices({
+            page,
+            limit,
+            search,
+        });
+    }
+    async getStudentBalances(page = 1, limit = 10, search) {
+        return this.invoiceService.getStudentBalances({
+            page,
+            limit,
+            search,
+        });
+    }
     update(id, invoiceDto) {
         return this.invoiceService.update(id, invoiceDto);
     }
@@ -84,6 +112,50 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], InvoiceController.prototype, "findOne", null);
+__decorate([
+    (0, common_1.Get)('purchases/all'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('page')),
+    __param(1, (0, common_1.Query)('limit')),
+    __param(2, (0, common_1.Query)('search')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, String]),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "getAllPurchases", null);
+__decorate([
+    (0, common_1.Get)('paid/all'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('page')),
+    __param(1, (0, common_1.Query)('limit')),
+    __param(2, (0, common_1.Query)('search')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, String]),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "getAllPaidInvoices", null);
+__decorate([
+    (0, common_1.Get)('due/all'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('page')),
+    __param(1, (0, common_1.Query)('limit')),
+    __param(2, (0, common_1.Query)('search')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, String]),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "getAllDueInvoices", null);
+__decorate([
+    (0, common_1.Get)('students/balances'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('page')),
+    __param(1, (0, common_1.Query)('limit')),
+    __param(2, (0, common_1.Query)('search')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, String]),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "getStudentBalances", null);
 __decorate([
     (0, common_1.Patch)(':id'),
     (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),

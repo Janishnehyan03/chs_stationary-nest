@@ -11,12 +11,14 @@ import { Product } from 'src/products/schemas/product.schema';
 import { User } from 'src/users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { Invoice } from './schemas/invoice.schema';
+import { PaginationParams } from 'src/common/dto/pagination.params';
 
 @Injectable()
 export class InvoiceService {
   constructor(
     @InjectModel(Invoice.name) private invoiceModel: Model<Invoice>,
     @InjectModel(Product.name) private productModel: Model<Product>,
+    @InjectModel(User.name) private studentModel: Model<User>,
     @InjectModel(User.name) private userModel: Model<User>,
   ) {}
 
@@ -448,7 +450,7 @@ export class InvoiceService {
       .populate({
         path: 'user',
         select: 'name class admissionNumber',
-        populate: { path: 'class', select: 'name section' },
+        populate: { path: 'classes', select: 'name section' },
       })
       .populate({
         path: 'items.product',
@@ -523,6 +525,133 @@ export class InvoiceService {
     );
 
     return { invoices: invoiceData, totalDueAmount };
+  }
+
+  async getAllPurchases({ page = 1, limit = 40 }: PaginationParams) {
+    const skip = (page - 1) * limit;
+    let query = this.invoiceModel.find();
+
+    // Clone the query before using countDocuments
+    const totalQuery = query.clone();
+
+    const [invoices, total] = await Promise.all([
+      query
+        .skip(skip)
+        .limit(limit)
+        .populate({
+          path: 'user',
+          populate: { path: 'class', model: 'Class' }, // Ensure correct nesting
+        })
+        .sort({ createdAt: -1 })
+        .exec(),
+      totalQuery.countDocuments().exec(),
+    ]);
+
+    return {
+      data: invoices,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getPaidInvoices({ page = 1, limit = 40, search }: PaginationParams) {
+    const skip = (page - 1) * limit;
+
+    let query = this.invoiceModel.find({
+      $or: [
+        { status: 'paid' }, // Get all paid invoices
+        { status: 'unpaid', amountPaid: { $gt: 0 } }, // Get unpaid invoices with paidAmount > 0
+      ],
+    });
+
+    // Clone the query for counting documents
+    const totalQuery = this.invoiceModel.find({
+      $or: [{ status: 'paid' }, { status: 'unpaid', amountPaid: { $gt: 0 } }],
+    });
+
+    const [invoices, total] = await Promise.all([
+      query
+        .skip(skip)
+        .limit(limit)
+        .populate({
+          path: 'user',
+          populate: { path: 'class', model: 'Class' },
+        })
+        .sort({ createdAt: -1 })
+        .exec(),
+      totalQuery.countDocuments().exec(), // Use cloned query
+    ]);
+
+    return {
+      data: invoices,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getDueInvoices({ page = 1, limit = 40, search }: PaginationParams) {
+    const skip = (page - 1) * limit;
+
+    // Define the query conditions
+    const filter = {
+      $or: [
+        { status: 'unpaid' },
+        { $expr: { $lt: ['$amountPaid', '$totalAmount'] } }, // Ensures amountPaid < totalAmount
+      ],
+    };
+
+    // Clone the query for counting
+    const totalQuery = this.invoiceModel.countDocuments(filter);
+
+    const [invoices, total] = await Promise.all([
+      this.invoiceModel
+        .find(filter)
+        .skip(skip)
+        .limit(limit)
+        .populate({
+          path: 'user',
+          populate: { path: 'class', model: 'Class' }, // Ensure correct nesting
+        })
+        .sort({ createdAt: -1 })
+        .exec(),
+      totalQuery.exec(),
+    ]);
+
+    return {
+      data: invoices,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getStudentBalances({ page = 1, limit = 40 }: PaginationParams) {
+    // This assumes you have a Student model with balance information
+    // You'll need to adjust this based on your actual Student schema
+    const skip = (page - 1) * limit;
+    let query = this.studentModel
+      .find()
+      .select('name balance phone admissionNumber class role')
+      .populate('class');
+
+    const totalQuery = query.clone(); // Clone the query for counting
+    const [students, total] = await Promise.all([
+      query.skip(skip).limit(limit).sort({ balance: -1 }).exec(),
+      totalQuery.countDocuments().exec(),
+    ]);
+
+    return {
+      data: students,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async delete(id: string): Promise<any> {

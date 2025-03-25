@@ -22,10 +22,12 @@ const invoice_schema_1 = require("./schemas/invoice.schema");
 let InvoiceService = class InvoiceService {
     invoiceModel;
     productModel;
+    studentModel;
     userModel;
-    constructor(invoiceModel, productModel, userModel) {
+    constructor(invoiceModel, productModel, studentModel, userModel) {
         this.invoiceModel = invoiceModel;
         this.productModel = productModel;
+        this.studentModel = studentModel;
         this.userModel = userModel;
     }
     async create(invoiceDto) {
@@ -321,7 +323,7 @@ let InvoiceService = class InvoiceService {
             .populate({
             path: 'user',
             select: 'name class admissionNumber',
-            populate: { path: 'class', select: 'name section' },
+            populate: { path: 'classes', select: 'name section' },
         })
             .populate({
             path: 'items.product',
@@ -373,6 +375,110 @@ let InvoiceService = class InvoiceService {
         const totalDueAmount = invoiceData.reduce((sum, invoice) => sum + parseFloat(invoice.dueAmount), 0);
         return { invoices: invoiceData, totalDueAmount };
     }
+    async getAllPurchases({ page = 1, limit = 40 }) {
+        const skip = (page - 1) * limit;
+        let query = this.invoiceModel.find();
+        const totalQuery = query.clone();
+        const [invoices, total] = await Promise.all([
+            query
+                .skip(skip)
+                .limit(limit)
+                .populate({
+                path: 'user',
+                populate: { path: 'class', model: 'Class' },
+            })
+                .sort({ createdAt: -1 })
+                .exec(),
+            totalQuery.countDocuments().exec(),
+        ]);
+        return {
+            data: invoices,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
+    }
+    async getPaidInvoices({ page = 1, limit = 40, search }) {
+        const skip = (page - 1) * limit;
+        let query = this.invoiceModel.find({
+            $or: [
+                { status: 'paid' },
+                { status: 'unpaid', amountPaid: { $gt: 0 } },
+            ],
+        });
+        const totalQuery = this.invoiceModel.find({
+            $or: [{ status: 'paid' }, { status: 'unpaid', amountPaid: { $gt: 0 } }],
+        });
+        const [invoices, total] = await Promise.all([
+            query
+                .skip(skip)
+                .limit(limit)
+                .populate({
+                path: 'user',
+                populate: { path: 'class', model: 'Class' },
+            })
+                .sort({ createdAt: -1 })
+                .exec(),
+            totalQuery.countDocuments().exec(),
+        ]);
+        return {
+            data: invoices,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
+    }
+    async getDueInvoices({ page = 1, limit = 40, search }) {
+        const skip = (page - 1) * limit;
+        const filter = {
+            $or: [
+                { status: 'unpaid' },
+                { $expr: { $lt: ['$amountPaid', '$totalAmount'] } },
+            ],
+        };
+        const totalQuery = this.invoiceModel.countDocuments(filter);
+        const [invoices, total] = await Promise.all([
+            this.invoiceModel
+                .find(filter)
+                .skip(skip)
+                .limit(limit)
+                .populate({
+                path: 'user',
+                populate: { path: 'class', model: 'Class' },
+            })
+                .sort({ createdAt: -1 })
+                .exec(),
+            totalQuery.exec(),
+        ]);
+        return {
+            data: invoices,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
+    }
+    async getStudentBalances({ page = 1, limit = 40 }) {
+        const skip = (page - 1) * limit;
+        let query = this.studentModel
+            .find()
+            .select('name balance phone admissionNumber class role')
+            .populate('class');
+        const totalQuery = query.clone();
+        const [students, total] = await Promise.all([
+            query.skip(skip).limit(limit).sort({ balance: -1 }).exec(),
+            totalQuery.countDocuments().exec(),
+        ]);
+        return {
+            data: students,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
+    }
     async delete(id) {
         return await this.invoiceModel.findByIdAndDelete(id);
     }
@@ -383,7 +489,9 @@ exports.InvoiceService = InvoiceService = __decorate([
     __param(0, (0, mongoose_1.InjectModel)(invoice_schema_1.Invoice.name)),
     __param(1, (0, mongoose_1.InjectModel)(product_schema_1.Product.name)),
     __param(2, (0, mongoose_1.InjectModel)(user_schema_1.User.name)),
+    __param(3, (0, mongoose_1.InjectModel)(user_schema_1.User.name)),
     __metadata("design:paramtypes", [mongoose_2.Model,
+        mongoose_2.Model,
         mongoose_2.Model,
         mongoose_2.Model])
 ], InvoiceService);
