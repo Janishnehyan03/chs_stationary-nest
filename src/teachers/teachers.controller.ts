@@ -38,7 +38,7 @@ export class TeachersController {
   }
 
   @Get()
-  @CheckPermission('read:teacher')
+  // @CheckPermission('read:teacher')
   async findAll(@Query('search') search: string) {
     return this.teachersService.findAll(search);
   }

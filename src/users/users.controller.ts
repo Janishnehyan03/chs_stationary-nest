@@ -33,8 +33,8 @@ export class UsersController {
   }
 
   @Get()
-  @CheckPermission('read:user')
-  @UseGuards(AuthGuard)
+  // @CheckPermission('read:user')
+  // @UseGuards(AuthGuard)
   async getUsers(@Query('search') search: string, @Query('role') role: Role) {
     return this.usersService.getUsers(search, role);
   }

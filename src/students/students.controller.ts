@@ -34,8 +34,8 @@ export class StudentsController {
     return this.studentsService.createBulkStudents(studentsData);
   }
   @Get()
-  @Roles(Role.Admin)
-  @UseGuards(AuthGuard, RolesGuard)
+  // @Roles(Role.Admin)
+  // @UseGuards(AuthGuard, RolesGuard)
   async getStudents(@Query('search') search?: string) {
     return this.studentsService.getStudents(search);
   }

@@ -63,7 +63,6 @@ __decorate([
 ], TeachersController.prototype, "createBulkStudents", null);
 __decorate([
     (0, common_1.Get)(),
-    (0, check_permission_decorator_1.CheckPermission)('read:teacher'),
     __param(0, (0, common_1.Query)('search')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),

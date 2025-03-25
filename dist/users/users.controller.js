@@ -57,8 +57,6 @@ __decorate([
 ], UsersController.prototype, "createUser", null);
 __decorate([
     (0, common_1.Get)(),
-    (0, check_permission_decorator_1.CheckPermission)('read:user'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, common_1.Query)('search')),
     __param(1, (0, common_1.Query)('role')),
     __metadata("design:type", Function),
