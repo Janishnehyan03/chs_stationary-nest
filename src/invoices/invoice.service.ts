@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { Product, ProductDocument } from 'src/products/schemas/product.schema';
+import { PaginationParams } from 'src/common/dto/pagination.params';
+import { Product } from 'src/products/schemas/product.schema';
 import { User } from 'src/users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { Invoice } from './schemas/invoice.schema';
-import { PaginationParams } from 'src/common/dto/pagination.params';
 
 @Injectable()
 export class InvoiceService {

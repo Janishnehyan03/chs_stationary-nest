@@ -1,9 +1,9 @@
 import { Model } from 'mongoose';
+import { PaginationParams } from 'src/common/dto/pagination.params';
 import { Product } from 'src/products/schemas/product.schema';
 import { User } from 'src/users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { Invoice } from './schemas/invoice.schema';
-import { PaginationParams } from 'src/common/dto/pagination.params';
 export declare class InvoiceService {
     private invoiceModel;
     private productModel;
