@@ -84,6 +84,9 @@ let InvoiceController = class InvoiceController {
     async downloadInvoice(classId) {
         return this.invoiceService.getInvoicesByClass(classId);
     }
+    async calculateProfit() {
+        return this.invoiceService.getShopSalesReport();
+    }
 };
 exports.InvoiceController = InvoiceController;
 __decorate([
@@ -213,6 +216,14 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], InvoiceController.prototype, "downloadInvoice", null);
+__decorate([
+    (0, common_1.Get)('report/all'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "calculateProfit", null);
 exports.InvoiceController = InvoiceController = __decorate([
     (0, common_1.Controller)('invoices'),
     __metadata("design:paramtypes", [invoice_service_1.InvoiceService])

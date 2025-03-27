@@ -40,14 +40,13 @@ export class InvoiceController {
     return this.invoiceService.findOne(id);
   }
 
-
   @Get('purchases/all')
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)
   async getAllPurchases(
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
-    @Query('search') search?: string
+    @Query('search') search?: string,
   ) {
     return this.invoiceService.getAllPurchases({
       page,
@@ -63,7 +62,7 @@ export class InvoiceController {
   async getAllPaidInvoices(
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
-    @Query('search') search?: string
+    @Query('search') search?: string,
   ) {
     return this.invoiceService.getPaidInvoices({
       page,
@@ -79,7 +78,7 @@ export class InvoiceController {
   async getAllDueInvoices(
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
-    @Query('search') search?: string
+    @Query('search') search?: string,
   ) {
     return this.invoiceService.getDueInvoices({
       page,
@@ -95,7 +94,7 @@ export class InvoiceController {
   async getStudentBalances(
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
-    @Query('search') search?: string
+    @Query('search') search?: string,
   ) {
     return this.invoiceService.getStudentBalances({
       page,
@@ -103,7 +102,7 @@ export class InvoiceController {
       search,
     });
   }
-  
+
   @Patch(':id')
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)
@@ -157,5 +156,11 @@ export class InvoiceController {
   @UseGuards(AuthGuard, RolesGuard)
   async downloadInvoice(@Param('classId') classId: string) {
     return this.invoiceService.getInvoicesByClass(classId);
+  }
+  @Get('report/all')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async calculateProfit() {
+    return this.invoiceService.getShopSalesReport();
   }
 }

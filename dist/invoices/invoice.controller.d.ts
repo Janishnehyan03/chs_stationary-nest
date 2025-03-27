@@ -62,4 +62,15 @@ export declare class InvoiceController {
         invoices: any[];
         totalDueAmount: number;
     }>;
+    calculateProfit(): Promise<{
+        totalProfit: number;
+        totalRevenue: number;
+        totalProductsSold: number;
+        productSales: {
+            name: string;
+            quantity: number;
+            revenue: number;
+            profit: number;
+        }[];
+    }>;
 }

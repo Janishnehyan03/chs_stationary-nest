@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { Product } from 'src/products/schemas/product.schema';
+import { Product, ProductDocument } from 'src/products/schemas/product.schema';
 import { User } from 'src/users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { Invoice } from './schemas/invoice.schema';
@@ -403,6 +403,29 @@ export class InvoiceService {
       },
     ]);
 
+    const invoices = await this.invoiceModel
+      .find(matchStage)
+      .populate('items.product'); // Fetch invoices with products
+
+    let totalProfit = 0;
+
+    for (const invoice of invoices) {
+      for (const item of invoice.items) {
+        const product = await this.productModel.findById(item.product);
+        if (!product) {
+          throw new NotFoundException(
+            `Product with ID ${item.product} not found.`,
+          );
+        }
+
+        if (product && product.wholeSalePrice !== undefined) {
+          const profitPerItem =
+            (item.price - product.wholeSalePrice) * item.quantity;
+          totalProfit += profitPerItem;
+        }
+      }
+    }
+
     const totalPaid = await this.invoiceModel.aggregate([
       { $match: matchStage },
       {
@@ -437,6 +460,7 @@ export class InvoiceService {
       totalDue: totalDue[0]?.totalDue || 0,
       totalStudentBalance: totalStudentBalance[0]?.totalBalance || 0,
       totalPaid: totalPaid[0]?.totalPaid || 0,
+      totalProfit: totalProfit,
     };
   }
 
@@ -635,7 +659,7 @@ export class InvoiceService {
     // You'll need to adjust this based on your actual Student schema
     const skip = (page - 1) * limit;
     let query = this.studentModel
-      .find()
+      .find({balance: { $gt: 0 }})
       .select('name balance phone admissionNumber class role')
       .populate('class');
 
@@ -651,6 +675,61 @@ export class InvoiceService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getShopSalesReport() {
+    const invoices = await this.invoiceModel.find().populate('items.product'); // Fetch invoices with products
+
+    let totalProfit = 0;
+    let totalRevenue = 0;
+    let totalProductsSold = 0;
+    const productSales: Record<
+      string,
+      { name: string; quantity: number; revenue: number; profit: number }
+    > = {};
+
+    for (const invoice of invoices) {
+      for (const item of invoice.items) {
+        const product = await this.productModel.findById(item.product);
+        if (!product) {
+          throw new NotFoundException(
+            `Product with ID ${item.product} not found.`,
+          );
+        }
+
+        // Ensure wholeSalePrice is defined
+        const wholeSalePrice = product.wholeSalePrice ?? 0;
+
+        const revenue = item.price * item.quantity;
+        const profit = (item.price - wholeSalePrice) * item.quantity;
+
+        // Update totals
+        totalRevenue += revenue;
+        totalProfit += profit;
+        totalProductsSold += item.quantity;
+
+        // Track per-product sales
+        if (!productSales[product._id.toString()]) {
+          productSales[product._id.toString()] = {
+            name: product.title,
+            quantity: 0,
+            revenue: 0,
+            profit: 0,
+          };
+        }
+
+        productSales[product._id.toString()].quantity += item.quantity;
+        productSales[product._id.toString()].revenue += revenue;
+        productSales[product._id.toString()].profit += profit;
+      }
+    }
+
+    return {
+      totalProfit,
+      totalRevenue,
+      totalProductsSold,
+      productSales: Object.values(productSales),
     };
   }
 

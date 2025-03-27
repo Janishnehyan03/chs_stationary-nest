@@ -284,6 +284,22 @@ let InvoiceService = class InvoiceService {
                 },
             },
         ]);
+        const invoices = await this.invoiceModel
+            .find(matchStage)
+            .populate('items.product');
+        let totalProfit = 0;
+        for (const invoice of invoices) {
+            for (const item of invoice.items) {
+                const product = await this.productModel.findById(item.product);
+                if (!product) {
+                    throw new common_1.NotFoundException(`Product with ID ${item.product} not found.`);
+                }
+                if (product && product.wholeSalePrice !== undefined) {
+                    const profitPerItem = (item.price - product.wholeSalePrice) * item.quantity;
+                    totalProfit += profitPerItem;
+                }
+            }
+        }
         const totalPaid = await this.invoiceModel.aggregate([
             { $match: matchStage },
             {
@@ -315,6 +331,7 @@ let InvoiceService = class InvoiceService {
             totalDue: totalDue[0]?.totalDue || 0,
             totalStudentBalance: totalStudentBalance[0]?.totalBalance || 0,
             totalPaid: totalPaid[0]?.totalPaid || 0,
+            totalProfit: totalProfit,
         };
     }
     async getInvoicesByClass(classId) {
@@ -463,7 +480,7 @@ let InvoiceService = class InvoiceService {
     async getStudentBalances({ page = 1, limit = 40 }) {
         const skip = (page - 1) * limit;
         let query = this.studentModel
-            .find()
+            .find({ balance: { $gt: 0 } })
             .select('name balance phone admissionNumber class role')
             .populate('class');
         const totalQuery = query.clone();
@@ -477,6 +494,44 @@ let InvoiceService = class InvoiceService {
             page,
             limit,
             totalPages: Math.ceil(total / limit),
+        };
+    }
+    async getShopSalesReport() {
+        const invoices = await this.invoiceModel.find().populate('items.product');
+        let totalProfit = 0;
+        let totalRevenue = 0;
+        let totalProductsSold = 0;
+        const productSales = {};
+        for (const invoice of invoices) {
+            for (const item of invoice.items) {
+                const product = await this.productModel.findById(item.product);
+                if (!product) {
+                    throw new common_1.NotFoundException(`Product with ID ${item.product} not found.`);
+                }
+                const wholeSalePrice = product.wholeSalePrice ?? 0;
+                const revenue = item.price * item.quantity;
+                const profit = (item.price - wholeSalePrice) * item.quantity;
+                totalRevenue += revenue;
+                totalProfit += profit;
+                totalProductsSold += item.quantity;
+                if (!productSales[product._id.toString()]) {
+                    productSales[product._id.toString()] = {
+                        name: product.title,
+                        quantity: 0,
+                        revenue: 0,
+                        profit: 0,
+                    };
+                }
+                productSales[product._id.toString()].quantity += item.quantity;
+                productSales[product._id.toString()].revenue += revenue;
+                productSales[product._id.toString()].profit += profit;
+            }
+        }
+        return {
+            totalProfit,
+            totalRevenue,
+            totalProductsSold,
+            productSales: Object.values(productSales),
         };
     }
     async delete(id) {

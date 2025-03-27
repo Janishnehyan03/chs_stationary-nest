@@ -69,5 +69,16 @@ export declare class InvoiceService {
         limit: number;
         totalPages: number;
     }>;
+    getShopSalesReport(): Promise<{
+        totalProfit: number;
+        totalRevenue: number;
+        totalProductsSold: number;
+        productSales: {
+            name: string;
+            quantity: number;
+            revenue: number;
+            profit: number;
+        }[];
+    }>;
     delete(id: string): Promise<any>;
 }
