@@ -83,6 +83,7 @@ let TeachersService = class TeachersService {
         return teacher;
     }
     async update(id, updateTeacherDto) {
+        console.log('updateTeacherDto', updateTeacherDto);
         const updatedTeacher = await this.userModel
             .findOneAndUpdate({ _id: id, role: 'teacher' }, updateTeacherDto, { new: true, runValidators: true })
             .exec();

@@ -20,10 +20,9 @@ import { PermissionsGuard } from 'src/permissions/permissions.guard';
 import { CheckPermission } from 'src/permissions/check-permission.decorator';
 
 @UseGuards(AuthGuard, RolesGuard, PermissionsGuard)
-
 @Controller('teachers')
 export class TeachersController {
-  constructor(private readonly teachersService: TeachersService) { }
+  constructor(private readonly teachersService: TeachersService) {}
 
   @Post()
   @CheckPermission('create:teacher')
@@ -53,7 +52,7 @@ export class TeachersController {
   @CheckPermission('update:teacher')
   async update(
     @Param('id') id: string,
-    @Body() updateTeacherDto: UpdateTeacherDto,
+    @Body() updateTeacherDto: any,
   ) {
     return this.teachersService.update(id, updateTeacherDto);
   }

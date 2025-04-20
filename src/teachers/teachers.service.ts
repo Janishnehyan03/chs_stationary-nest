@@ -93,6 +93,7 @@ export class TeachersService {
 
   // ✅ Update Teacher
   async update(id: string, updateTeacherDto: UpdateTeacherDto): Promise<User> {
+    console.log('updateTeacherDto', updateTeacherDto);
     const updatedTeacher = await this.userModel
       .findOneAndUpdate(
         { _id: id, role: 'teacher' }, // Filter by role 'teacher'
