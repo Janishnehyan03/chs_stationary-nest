@@ -585,7 +585,7 @@ export class InvoiceService {
       })
       .populate({
         path: 'user',
-        select: 'name class admissionNumber',
+        select: 'name class admissionNumber balance',
         populate: {
           path: 'class',
           select: 'name section',
@@ -650,6 +650,7 @@ export class InvoiceService {
       studentInvoice.pendingAmount +=
         (invoice.totalAmount || 0) - (invoice.amountPaid || 0);
     });
+
 
     // Format invoice data
     const invoiceData = Array.from(studentInvoiceMap.entries()).map(

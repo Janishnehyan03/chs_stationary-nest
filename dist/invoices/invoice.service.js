@@ -425,7 +425,7 @@ let InvoiceService = class InvoiceService {
         })
             .populate({
             path: 'user',
-            select: 'name class admissionNumber',
+            select: 'name class admissionNumber balance',
             populate: {
                 path: 'class',
                 select: 'name section',
