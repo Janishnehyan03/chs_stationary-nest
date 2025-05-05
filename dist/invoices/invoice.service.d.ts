@@ -11,7 +11,8 @@ export declare class InvoiceService {
     private userModel;
     constructor(invoiceModel: Model<Invoice>, productModel: Model<Product>, studentModel: Model<User>, userModel: Model<User>);
     create(invoiceDto: CreateInvoiceDto): Promise<Invoice>;
-    findAll(): Promise<Invoice[]>;
+    findAll(limit?: number): Promise<Invoice[]>;
+    searchInvoices(search: string): Promise<Invoice[]>;
     findOne(id: string): Promise<Invoice>;
     update(id: string, invoiceDto: CreateInvoiceDto): Promise<Invoice>;
     findInvoicesByUserId(userId: string): Promise<{

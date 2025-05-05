@@ -27,8 +27,8 @@ let InvoiceController = class InvoiceController {
     create(invoiceDto) {
         return this.invoiceService.create(invoiceDto);
     }
-    findAll() {
-        return this.invoiceService.findAll();
+    findAll(limit = 20) {
+        return this.invoiceService.findAll(limit);
     }
     findOne(id) {
         return this.invoiceService.findOne(id);
@@ -39,6 +39,9 @@ let InvoiceController = class InvoiceController {
             limit,
             search,
         });
+    }
+    async searchInvoices(search) {
+        return this.invoiceService.searchInvoices(search);
     }
     async getAllPaidInvoices(page = 1, limit = 10, search) {
         return this.invoiceService.getPaidInvoices({
@@ -102,8 +105,9 @@ __decorate([
     (0, common_1.Get)(),
     (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('limit')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [Number]),
     __metadata("design:returntype", void 0)
 ], InvoiceController.prototype, "findAll", null);
 __decorate([
@@ -126,6 +130,15 @@ __decorate([
     __metadata("design:paramtypes", [Number, Number, String]),
     __metadata("design:returntype", Promise)
 ], InvoiceController.prototype, "getAllPurchases", null);
+__decorate([
+    (0, common_1.Get)('search/data'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Query)('search')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", Promise)
+], InvoiceController.prototype, "searchInvoices", null);
 __decorate([
     (0, common_1.Get)('paid/all'),
     (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -14,6 +15,7 @@ import { Roles } from '../roles/roles.decorator';
 import { Role } from '../roles/roles.enum';
 import { RolesGuard } from '../roles/roles.guard';
 import { InvoiceService } from './invoice.service';
+import { Invoice } from './schemas/invoice.schema';
 
 @Controller('invoices')
 export class InvoiceController {
@@ -29,8 +31,8 @@ export class InvoiceController {
   @Get()
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)
-  findAll() {
-    return this.invoiceService.findAll();
+  findAll(@Query('limit') limit: number = 20) {
+    return this.invoiceService.findAll(limit);
   }
 
   @Get(':id')
@@ -53,6 +55,12 @@ export class InvoiceController {
       limit,
       search,
     });
+  }
+  @Get('search/data')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async searchInvoices(@Query('search') search: string): Promise<Invoice[]> {
+    return this.invoiceService.searchInvoices(search);
   }
 
   // Total Paid - Only paid invoices

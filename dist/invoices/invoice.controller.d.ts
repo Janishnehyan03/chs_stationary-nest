@@ -1,12 +1,13 @@
 import { InvoiceService } from './invoice.service';
+import { Invoice } from './schemas/invoice.schema';
 export declare class InvoiceController {
     private readonly invoiceService;
     constructor(invoiceService: InvoiceService);
-    create(invoiceDto: any): Promise<import("./schemas/invoice.schema").Invoice>;
-    findAll(): Promise<import("./schemas/invoice.schema").Invoice[]>;
-    findOne(id: string): Promise<import("./schemas/invoice.schema").Invoice>;
+    create(invoiceDto: any): Promise<Invoice>;
+    findAll(limit?: number): Promise<Invoice[]>;
+    findOne(id: string): Promise<Invoice>;
     getAllPurchases(page?: number, limit?: number, search?: string): Promise<{
-        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
             _id: unknown;
         }> & {
             __v: number;
@@ -16,8 +17,9 @@ export declare class InvoiceController {
         limit: number;
         totalPages: number;
     }>;
+    searchInvoices(search: string): Promise<Invoice[]>;
     getAllPaidInvoices(page?: number, limit?: number, search?: string): Promise<{
-        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
             _id: unknown;
         }> & {
             __v: number;
@@ -28,7 +30,7 @@ export declare class InvoiceController {
         totalPages: number;
     }>;
     getAllDueInvoices(page?: number, limit?: number, search?: string): Promise<{
-        data: (import("mongoose").Document<unknown, {}, import("./schemas/invoice.schema").Invoice> & import("./schemas/invoice.schema").Invoice & Required<{
+        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
             _id: unknown;
         }> & {
             __v: number;
@@ -49,14 +51,14 @@ export declare class InvoiceController {
         limit: number;
         totalPages: number;
     }>;
-    update(id: string, invoiceDto: any): Promise<import("./schemas/invoice.schema").Invoice>;
+    update(id: string, invoiceDto: any): Promise<Invoice>;
     delete(id: string): Promise<any>;
     getInvoicesByUserId(userId: string): Promise<{
-        invoices: import("./schemas/invoice.schema").Invoice[];
+        invoices: Invoice[];
         totalPaidAmount: number;
         totalDueAmount: number;
     }>;
-    payInvoice(id: string, amount: number, useBalance: boolean): Promise<import("./schemas/invoice.schema").Invoice>;
+    payInvoice(id: string, amount: number, useBalance: boolean): Promise<Invoice>;
     getOverview(filter?: 'day' | 'week' | 'month', startDate?: string, endDate?: string): Promise<{
         totalAmount: number;
         totalDue: number;

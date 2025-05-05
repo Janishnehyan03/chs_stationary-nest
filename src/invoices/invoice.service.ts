@@ -105,11 +105,11 @@ export class InvoiceService {
     }
   }
 
-  async findAll(): Promise<Invoice[]> {
+  async findAll(limit: number = 20): Promise<Invoice[]> {
     return await this.invoiceModel
       .find()
       .sort({ createdAt: -1 })
-      .limit(20)
+      .limit(limit)
       .populate({
         path: 'user',
         populate: {
@@ -117,6 +117,120 @@ export class InvoiceService {
         },
       })
       .populate('items.product');
+  }
+
+  async searchInvoices(search: string): Promise<Invoice[]> {
+    const pipeline: any[] = [];
+
+    // Join with User collection
+    pipeline.push({
+      $lookup: {
+        from: 'users',
+        localField: 'user',
+        foreignField: '_id',
+        as: 'user',
+      },
+    });
+
+    // Unwind the user array
+    pipeline.push({
+      $unwind: '$user',
+    });
+
+    // Apply search criteria if search is provided
+    if (search) {
+      pipeline.push({
+        $match: {
+          $or: [
+            { 'user.name': { $regex: search, $options: 'i' } },
+            { 'user.admissionNumber': { $regex: search, $options: 'i' } },
+          ],
+        },
+      });
+    }
+
+    // Sort by createdAt in descending order
+    pipeline.push({
+      $sort: { createdAt: -1 },
+    });
+
+    // Limit to 20 results
+    pipeline.push({
+      $limit: 20,
+    });
+
+    // Populate user.class
+    pipeline.push({
+      $lookup: {
+        from: 'classes',
+        localField: 'user.class',
+        foreignField: '_id',
+        as: 'user.class',
+      },
+    });
+
+    pipeline.push({
+      $unwind: {
+        path: '$user.class',
+        preserveNullAndEmptyArrays: true,
+      },
+    });
+
+    // Populate items.product while preserving items structure
+    pipeline.push({
+      $lookup: {
+        from: 'products',
+        localField: 'items.product',
+        foreignField: '_id',
+        as: 'productData',
+      },
+    });
+
+    // Map items to include populated product data
+    pipeline.push({
+      $addFields: {
+        items: {
+          $map: {
+            input: '$items',
+            as: 'item',
+            in: {
+              product: {
+                $arrayElemAt: [
+                  '$productData',
+                  {
+                    $indexOfArray: ['$productData._id', '$$item.product'],
+                  },
+                ],
+              },
+              title: '$$item.title',
+              quantity: '$$item.quantity',
+              price: '$$item.price',
+            },
+          },
+        },
+      },
+    });
+
+    // Remove temporary productData field
+    pipeline.push({
+      $unset: 'productData',
+    });
+
+    // Project to maintain the original structure
+    pipeline.push({
+      $project: {
+        _id: 1,
+        user: 1,
+        items: 1,
+        totalAmount: 1,
+        amountPaid: 1,
+        status: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    });
+
+    return await this.invoiceModel.aggregate(pipeline).exec();
   }
 
   async findOne(id: string): Promise<Invoice> {
@@ -458,13 +572,25 @@ export class InvoiceService {
     invoices: any[];
     totalDueAmount: number;
   }> {
-    // Fetch invoices where the user (student) belongs to the given class
+    // Validate classId format
+    if (!classId || !/^[0-9a-fA-F]{24}$/.test(classId)) {
+      throw new BadRequestException('Invalid classId format');
+    }
+
+    // Fetch invoices with relevant statuses for users
     const invoices = await this.invoiceModel
-      .find({ user: { $exists: true }, status: 'unpaid' })
+      .find({
+        user: { $exists: true },
+        status: { $in: ['unpaid'] },
+      })
       .populate({
         path: 'user',
         select: 'name class admissionNumber',
-        populate: { path: 'classes', select: 'name section' },
+        populate: {
+          path: 'class',
+          select: 'name section',
+          match: { _id: classId }, // 🛠 match on _id of class, not `class` in user
+        },
       })
       .populate({
         path: 'items.product',
@@ -473,68 +599,74 @@ export class InvoiceService {
       })
       .exec();
 
-    // Filter invoices for the given class
-    const filteredInvoices = invoices.filter((invoice: any) => {
-      const userClassId =
-        invoice.user?.class && invoice.user.class._id
-          ? invoice.user.class._id.toString()
-          : invoice.user?.class?.toString();
+    // ⚠️ Filter out invoices where user or user.class is null
+    const validInvoices = invoices.filter(
+      (invoice) =>
+        invoice.user &&
+        typeof invoice.user === 'object' &&
+        (invoice.user as any).class,
+    );
 
-      return userClassId === classId;
-    });
-
-    if (filteredInvoices.length === 0) {
+    // ❌ Throw if no matching invoices
+    if (validInvoices.length === 0) {
       throw new NotFoundException('No invoices found for this class');
     }
 
     // Group invoices by student
-    const studentInvoiceMap = new Map();
+    const studentInvoiceMap = new Map<
+      string,
+      {
+        name: string;
+        admissionNumber: string;
+        class: { name: string; section: string };
+        totalAmount: number;
+        paidAmount: number;
+        pendingAmount: number;
+        studentBalance: number;
+      }
+    >();
 
-    filteredInvoices.forEach((invoice: any) => {
+    validInvoices.forEach((invoice: any) => {
       const studentId = invoice.user._id.toString();
 
       if (!studentInvoiceMap.has(studentId)) {
         studentInvoiceMap.set(studentId, {
-          student: invoice.user,
-          items: [],
+          name: invoice.user.name || 'Unknown',
+          admissionNumber: invoice.user.admissionNumber || 'N/A',
+          class: {
+            name: invoice.user.class?.name || 'N/A',
+            section: invoice.user.class?.section || 'N/A',
+          },
           totalAmount: 0,
-          amountPaid: 0,
-          dueAmount: 0,
+          paidAmount: 0,
+          pendingAmount: 0,
+          studentBalance: invoice.user.balance || 0,
         });
       }
 
-      const studentInvoice = studentInvoiceMap.get(studentId);
-
-      // Add items to the student's invoice
-      invoice.items.forEach((item) => {
-        studentInvoice.items.push({
-          product: item.product,
-          quantity: item.quantity,
-          total: (item.product.price * item.quantity).toFixed(2),
-        });
-      });
-
-      // Update totals
-      studentInvoice.totalAmount += invoice.totalAmount;
-      studentInvoice.amountPaid += invoice.amountPaid;
-      studentInvoice.dueAmount += invoice.totalAmount - invoice.amountPaid;
+      const studentInvoice = studentInvoiceMap.get(studentId)!;
+      studentInvoice.totalAmount += invoice.totalAmount || 0;
+      studentInvoice.paidAmount += invoice.amountPaid || 0;
+      studentInvoice.pendingAmount +=
+        (invoice.totalAmount || 0) - (invoice.amountPaid || 0);
     });
 
     // Format invoice data
-    const invoiceData = Array.from(studentInvoiceMap.values()).map(
-      (studentInvoice) => ({
-        date: new Date().toISOString().split('T')[0], // Use current date or invoice date if available
-        student: studentInvoice.student,
-        items: studentInvoice.items,
+    const invoiceData = Array.from(studentInvoiceMap.entries()).map(
+      ([, studentInvoice]) => ({
+        name: studentInvoice.name,
+        admissionNumber: studentInvoice.admissionNumber,
+        class: `${studentInvoice.class.name}${studentInvoice.class.section}`,
         totalAmount: studentInvoice.totalAmount.toFixed(2),
-        amountPaid: studentInvoice.amountPaid.toFixed(2),
-        dueAmount: studentInvoice.dueAmount.toFixed(2),
+        pendingAmount: studentInvoice.pendingAmount.toFixed(2),
+        paidAmount: studentInvoice.paidAmount.toFixed(2),
+        studentBalance: studentInvoice.studentBalance.toFixed(2),
       }),
     );
 
     // Calculate total due amount for the class
     const totalDueAmount = invoiceData.reduce(
-      (sum, invoice) => sum + parseFloat(invoice.dueAmount),
+      (sum, invoice) => sum + parseFloat(invoice.pendingAmount),
       0,
     );
 

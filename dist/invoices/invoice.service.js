@@ -85,11 +85,11 @@ let InvoiceService = class InvoiceService {
             throw new common_1.InternalServerErrorException(`Invoice creation failed: ${error.message}`);
         }
     }
-    async findAll() {
+    async findAll(limit = 20) {
         return await this.invoiceModel
             .find()
             .sort({ createdAt: -1 })
-            .limit(20)
+            .limit(limit)
             .populate({
             path: 'user',
             populate: {
@@ -97,6 +97,97 @@ let InvoiceService = class InvoiceService {
             },
         })
             .populate('items.product');
+    }
+    async searchInvoices(search) {
+        const pipeline = [];
+        pipeline.push({
+            $lookup: {
+                from: 'users',
+                localField: 'user',
+                foreignField: '_id',
+                as: 'user',
+            },
+        });
+        pipeline.push({
+            $unwind: '$user',
+        });
+        if (search) {
+            pipeline.push({
+                $match: {
+                    $or: [
+                        { 'user.name': { $regex: search, $options: 'i' } },
+                        { 'user.admissionNumber': { $regex: search, $options: 'i' } },
+                    ],
+                },
+            });
+        }
+        pipeline.push({
+            $sort: { createdAt: -1 },
+        });
+        pipeline.push({
+            $limit: 20,
+        });
+        pipeline.push({
+            $lookup: {
+                from: 'classes',
+                localField: 'user.class',
+                foreignField: '_id',
+                as: 'user.class',
+            },
+        });
+        pipeline.push({
+            $unwind: {
+                path: '$user.class',
+                preserveNullAndEmptyArrays: true,
+            },
+        });
+        pipeline.push({
+            $lookup: {
+                from: 'products',
+                localField: 'items.product',
+                foreignField: '_id',
+                as: 'productData',
+            },
+        });
+        pipeline.push({
+            $addFields: {
+                items: {
+                    $map: {
+                        input: '$items',
+                        as: 'item',
+                        in: {
+                            product: {
+                                $arrayElemAt: [
+                                    '$productData',
+                                    {
+                                        $indexOfArray: ['$productData._id', '$$item.product'],
+                                    },
+                                ],
+                            },
+                            title: '$$item.title',
+                            quantity: '$$item.quantity',
+                            price: '$$item.price',
+                        },
+                    },
+                },
+            },
+        });
+        pipeline.push({
+            $unset: 'productData',
+        });
+        pipeline.push({
+            $project: {
+                _id: 1,
+                user: 1,
+                items: 1,
+                totalAmount: 1,
+                amountPaid: 1,
+                status: 1,
+                createdAt: 1,
+                updatedAt: 1,
+            },
+        });
+        return await this.invoiceModel.aggregate(pipeline).exec();
     }
     async findOne(id) {
         const invoice = await this.invoiceModel.findById(id);
@@ -324,12 +415,22 @@ let InvoiceService = class InvoiceService {
         };
     }
     async getInvoicesByClass(classId) {
+        if (!classId || !/^[0-9a-fA-F]{24}$/.test(classId)) {
+            throw new common_1.BadRequestException('Invalid classId format');
+        }
         const invoices = await this.invoiceModel
-            .find({ user: { $exists: true }, status: 'unpaid' })
+            .find({
+            user: { $exists: true },
+            status: { $in: ['unpaid'] },
+        })
             .populate({
             path: 'user',
             select: 'name class admissionNumber',
-            populate: { path: 'classes', select: 'name section' },
+            populate: {
+                path: 'class',
+                select: 'name section',
+                match: { _id: classId },
+            },
         })
             .populate({
             path: 'items.product',
@@ -337,48 +438,45 @@ let InvoiceService = class InvoiceService {
             select: 'title price',
         })
             .exec();
-        const filteredInvoices = invoices.filter((invoice) => {
-            const userClassId = invoice.user?.class && invoice.user.class._id
-                ? invoice.user.class._id.toString()
-                : invoice.user?.class?.toString();
-            return userClassId === classId;
-        });
-        if (filteredInvoices.length === 0) {
+        const validInvoices = invoices.filter((invoice) => invoice.user &&
+            typeof invoice.user === 'object' &&
+            invoice.user.class);
+        if (validInvoices.length === 0) {
             throw new common_1.NotFoundException('No invoices found for this class');
         }
         const studentInvoiceMap = new Map();
-        filteredInvoices.forEach((invoice) => {
+        validInvoices.forEach((invoice) => {
             const studentId = invoice.user._id.toString();
             if (!studentInvoiceMap.has(studentId)) {
                 studentInvoiceMap.set(studentId, {
-                    student: invoice.user,
-                    items: [],
+                    name: invoice.user.name || 'Unknown',
+                    admissionNumber: invoice.user.admissionNumber || 'N/A',
+                    class: {
+                        name: invoice.user.class?.name || 'N/A',
+                        section: invoice.user.class?.section || 'N/A',
+                    },
                     totalAmount: 0,
-                    amountPaid: 0,
-                    dueAmount: 0,
+                    paidAmount: 0,
+                    pendingAmount: 0,
+                    studentBalance: invoice.user.balance || 0,
                 });
             }
             const studentInvoice = studentInvoiceMap.get(studentId);
-            invoice.items.forEach((item) => {
-                studentInvoice.items.push({
-                    product: item.product,
-                    quantity: item.quantity,
-                    total: (item.product.price * item.quantity).toFixed(2),
-                });
-            });
-            studentInvoice.totalAmount += invoice.totalAmount;
-            studentInvoice.amountPaid += invoice.amountPaid;
-            studentInvoice.dueAmount += invoice.totalAmount - invoice.amountPaid;
+            studentInvoice.totalAmount += invoice.totalAmount || 0;
+            studentInvoice.paidAmount += invoice.amountPaid || 0;
+            studentInvoice.pendingAmount +=
+                (invoice.totalAmount || 0) - (invoice.amountPaid || 0);
         });
-        const invoiceData = Array.from(studentInvoiceMap.values()).map((studentInvoice) => ({
-            date: new Date().toISOString().split('T')[0],
-            student: studentInvoice.student,
-            items: studentInvoice.items,
+        const invoiceData = Array.from(studentInvoiceMap.entries()).map(([, studentInvoice]) => ({
+            name: studentInvoice.name,
+            admissionNumber: studentInvoice.admissionNumber,
+            class: `${studentInvoice.class.name}${studentInvoice.class.section}`,
             totalAmount: studentInvoice.totalAmount.toFixed(2),
-            amountPaid: studentInvoice.amountPaid.toFixed(2),
-            dueAmount: studentInvoice.dueAmount.toFixed(2),
+            pendingAmount: studentInvoice.pendingAmount.toFixed(2),
+            paidAmount: studentInvoice.paidAmount.toFixed(2),
+            studentBalance: studentInvoice.studentBalance.toFixed(2),
         }));
-        const totalDueAmount = invoiceData.reduce((sum, invoice) => sum + parseFloat(invoice.dueAmount), 0);
+        const totalDueAmount = invoiceData.reduce((sum, invoice) => sum + parseFloat(invoice.pendingAmount), 0);
         return { invoices: invoiceData, totalDueAmount };
     }
     async getAllPurchases({ page = 1, limit = 40 }) {
