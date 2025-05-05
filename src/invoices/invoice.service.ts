@@ -362,13 +362,26 @@ export class InvoiceService {
     filter?: 'day' | 'week' | 'month',
     startDate?: string,
     endDate?: string,
-  ): Promise<any> {
+  ): Promise<{
+    totalAmount: number;
+    totalDue: number;
+    totalStudentBalance: number;
+    totalPaid: number;
+    totalProfit: number;
+  }> {
     const now = new Date();
     let start: Date;
-    let end: Date = new Date();
+    let end: Date = endDate ? new Date(endDate) : new Date();
 
+    // Set end time to end of day if no specific endDate provided
+    if (!endDate) {
+      end.setHours(23, 59, 59, 999);
+    }
+
+    // Determine start date based on filter or provided startDate
     if (startDate) {
       start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
     } else {
       switch (filter) {
         case 'day':
@@ -376,91 +389,68 @@ export class InvoiceService {
           break;
         case 'week':
           start = new Date(now.setDate(now.getDate() - now.getDay()));
+          start.setHours(0, 0, 0, 0);
           break;
         case 'month':
           start = new Date(now.getFullYear(), now.getMonth(), 1);
+          start.setHours(0, 0, 0, 0);
           break;
         default:
-          start = new Date(0); // Default to epoch if no filter is provided
+          start = new Date(0);
       }
-    }
-
-    if (endDate) {
-      end = new Date(endDate);
     }
 
     const matchStage = {
       createdAt: { $gte: start, $lte: end },
     };
 
-    const totalAmount = await this.invoiceModel.aggregate([
-      { $match: matchStage },
-      {
-        $group: {
-          _id: null,
-          totalAmount: { $sum: '$totalAmount' },
+    // Aggregate all invoice-related data in a single query
+    const [invoiceStats, invoices, studentBalance] = await Promise.all([
+      this.invoiceModel.aggregate([
+        { $match: matchStage },
+        {
+          $group: {
+            _id: null,
+            totalAmount: { $sum: '$totalAmount' },
+            totalPaid: { $sum: '$amountPaid' },
+            totalDue: { $sum: { $subtract: ['$totalAmount', '$amountPaid'] } },
+          },
         },
-      },
+      ]),
+      this.invoiceModel
+        .find(matchStage)
+        .populate({
+          path: 'items.product',
+          select: 'wholeSalePrice',
+        })
+        .lean(),
+      this.userModel.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalBalance: { $sum: '$balance' },
+          },
+        },
+      ]),
     ]);
 
-    const invoices = await this.invoiceModel
-      .find(matchStage)
-      .populate('items.product'); // Fetch invoices with products
-
-    let totalProfit = 0;
-
-    for (const invoice of invoices) {
-      for (const item of invoice.items) {
-        const product = await this.productModel.findById(item.product);
-        if (!product) {
-          throw new NotFoundException(
-            `Product with ID ${item.product} not found.`,
-          );
+    // Calculate total profit
+    const totalProfit = invoices.reduce((profit, invoice) => {
+      const invoiceProfit = invoice.items.reduce((itemProfit, item: any) => {
+        if (item.product && typeof item.product.wholeSalePrice === 'number') {
+          return itemProfit + (item.price - item.product.whole) * item.quantity;
         }
-
-        if (product && product.wholeSalePrice !== undefined) {
-          const profitPerItem =
-            (item.price - product.wholeSalePrice) * item.quantity;
-          totalProfit += profitPerItem;
-        }
-      }
-    }
-
-    const totalPaid = await this.invoiceModel.aggregate([
-      { $match: matchStage },
-      {
-        $group: {
-          _id: null,
-          totalPaid: { $sum: '$amountPaid' },
-        },
-      },
-    ]);
-
-    const totalDue = await this.invoiceModel.aggregate([
-      { $match: matchStage },
-      {
-        $group: {
-          _id: null,
-          totalDue: { $sum: { $subtract: ['$totalAmount', '$amountPaid'] } },
-        },
-      },
-    ]);
-
-    const totalStudentBalance = await this.userModel.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalBalance: { $sum: '$balance' },
-        },
-      },
-    ]);
+        return itemProfit;
+      }, 0);
+      return profit + invoiceProfit;
+    }, 0);
 
     return {
-      totalAmount: totalAmount[0]?.totalAmount || 0,
-      totalDue: totalDue[0]?.totalDue || 0,
-      totalStudentBalance: totalStudentBalance[0]?.totalBalance || 0,
-      totalPaid: totalPaid[0]?.totalPaid || 0,
-      totalProfit: totalProfit,
+      totalAmount: invoiceStats[0]?.totalAmount || 0,
+      totalDue: invoiceStats[0]?.totalDue || 0,
+      totalStudentBalance: studentBalance[0]?.totalBalance || 0,
+      totalPaid: invoiceStats[0]?.totalPaid || 0,
+      totalProfit,
     };
   }
 
@@ -659,7 +649,7 @@ export class InvoiceService {
     // You'll need to adjust this based on your actual Student schema
     const skip = (page - 1) * limit;
     let query = this.studentModel
-      .find({balance: { $gt: 0 }})
+      .find({ balance: { $gt: 0 } })
       .select('name balance phone admissionNumber class role')
       .populate('class');
 
