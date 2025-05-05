@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Invoice } from 'src/invoices/schemas/invoice.schema';
-import { User, UserDocument } from 'src/users/schemas/user.schema';
+import { Invoice } from '../invoices/schemas/invoice.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
 export class StudentsService {

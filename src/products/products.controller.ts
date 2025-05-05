@@ -9,13 +9,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { CheckPermission } from 'src/permissions/check-permission.decorator';
+import { AuthGuard } from '../auth/auth.guard';
+import { CheckPermission } from '../permissions/check-permission.decorator';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
-import { RolesGuard } from 'src/roles/roles.guard';
-import { PermissionsGuard } from 'src/permissions/permissions.guard';
+import { RolesGuard } from '../roles/roles.guard';
+import { PermissionsGuard } from '../permissions/permissions.guard';
 
 @UseGuards(AuthGuard, RolesGuard, PermissionsGuard)
 
@@ -25,7 +25,7 @@ export class ProductsController {
 
   // ✅ Get all products
   @Get()
-  @CheckPermission('read:product')
+  // @CheckPermission('read:product')
   async findAll(@Query('search') search?: string) {
     return this.productsService.findAll(search || '');
   }

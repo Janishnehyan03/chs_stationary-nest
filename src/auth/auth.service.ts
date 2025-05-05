@@ -13,9 +13,10 @@ export class AuthService {
   async signIn(
     username: string,
     pass: string,
+    role: string,
   ): Promise<{ access_token: string }> {
     // ✅ Fetch user from DB
-    const user = await this.usersService.findOne(username);
+    const user = await this.usersService.findForLogin(username, role);
 
     // 🔴 Ensure user exists before checking password
     if (!user) {

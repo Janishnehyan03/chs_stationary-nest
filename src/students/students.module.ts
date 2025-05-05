@@ -2,9 +2,9 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { StudentsService } from './students.service';
 import { StudentsController } from './students.controller';
-import { User, UserSchema } from 'src/users/schemas/user.schema';
-import { Invoice, InvoiceSchema } from 'src/invoices/schemas/invoice.schema';
-import { UsersModule } from 'src/users/users.module';
+import { User, UserSchema } from '../users/schemas/user.schema';
+import { Invoice, InvoiceSchema } from '../invoices/schemas/invoice.schema';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [

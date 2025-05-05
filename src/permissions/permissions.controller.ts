@@ -4,8 +4,8 @@ import {
     Param,
     UseGuards
 } from '@nestjs/common';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { RolesGuard } from 'src/roles/roles.guard';
+import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../roles/roles.guard';
 import { CheckPermission } from './check-permission.decorator';
 import { PermissionsGuard } from './permissions.guard';
 import { PermissionsService } from './permissions.service';

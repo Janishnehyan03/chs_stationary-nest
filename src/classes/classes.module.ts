@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ClassesService } from './classes.service';
 import { ClassesController } from './classes.controller';
 import { Class, ClassSchema } from './schemas/class.schema';
-import { UsersModule } from 'src/users/users.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [MongooseModule.forFeature([{ name: Class.name, schema: ClassSchema }]),UsersModule],

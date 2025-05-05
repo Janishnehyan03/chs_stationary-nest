@@ -9,10 +9,10 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { Roles } from 'src/roles/roles.decorator';
-import { Role } from 'src/roles/roles.enum';
-import { RolesGuard } from 'src/roles/roles.guard';
+import { AuthGuard } from '../auth/auth.guard';
+import { Roles } from '../roles/roles.decorator';
+import { Role } from '../roles/roles.enum';
+import { RolesGuard } from '../roles/roles.guard';
 import { InvoiceService } from './invoice.service';
 
 @Controller('invoices')

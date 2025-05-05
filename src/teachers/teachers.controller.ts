@@ -1,23 +1,21 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Param,
-  Put,
+  Controller,
   Delete,
+  Get,
+  Param,
+  Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '../auth/auth.guard';
+import { CheckPermission } from '../permissions/check-permission.decorator';
+import { PermissionsGuard } from '../permissions/permissions.guard';
+import { RolesGuard } from '../roles/roles.guard';
+import { User } from '../users/schemas/user.schema';
+import { CreateTeacherDto } from './dto/teacher.dto';
 import { TeachersService } from './teachers.service';
-import { CreateTeacherDto, UpdateTeacherDto } from './dto/teacher.dto';
-import { Roles } from 'src/roles/roles.decorator';
-import { Role } from 'src/roles/roles.enum';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { RolesGuard } from 'src/roles/roles.guard';
-import { User } from 'src/users/schemas/user.schema';
-import { PermissionsGuard } from 'src/permissions/permissions.guard';
-import { CheckPermission } from 'src/permissions/check-permission.decorator';
 
 @UseGuards(AuthGuard, RolesGuard, PermissionsGuard)
 @Controller('teachers')

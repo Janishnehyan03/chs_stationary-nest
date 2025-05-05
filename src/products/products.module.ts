@@ -3,8 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ProductsService } from './products.service';
 import { ProductsController } from './products.controller';
 import { Product, ProductSchema } from './schemas/product.schema';
-import { UsersModule } from 'src/users/users.module';
-import { PermissionModule } from 'src/permissions/permission.module';
+import { UsersModule } from '../users/users.module';
+import { PermissionModule } from '../permissions/permission.module';
 
 @Module({
   imports: [

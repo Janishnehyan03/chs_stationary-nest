@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { Class, ClassSchema } from 'src/classes/schemas/class.schema';
-import { Invoice, InvoiceSchema } from 'src/invoices/schemas/invoice.schema';
-import { Product, ProductSchema } from 'src/products/schemas/product.schema';
-import { User, UserSchema } from 'src/users/schemas/user.schema';
+import { Class, ClassSchema } from '../classes/schemas/class.schema';
+import { Invoice, InvoiceSchema } from '../invoices/schemas/invoice.schema';
+import { Product, ProductSchema } from '../products/schemas/product.schema';
+import { User, UserSchema } from '../users/schemas/user.schema';
 import { Stats, StatsSchema } from './schemas/stats.schema';
 import { StatsController } from './stats.controller';
 import { StatsService } from './stats.service';
-import { UsersModule } from 'src/users/users.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [

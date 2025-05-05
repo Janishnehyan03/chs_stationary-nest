@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { CloudinaryService } from 'src/cloudinary/cloudinary.service';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PurchaseController } from './purchase.controller';
 import { Purchase, PurchaseSchema } from './purchase.schema';
 import { PurchaseService } from './purchase.service';

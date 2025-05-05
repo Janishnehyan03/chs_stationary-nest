@@ -11,11 +11,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from 'src/auth/auth.guard';
+import { AuthGuard } from '../auth/auth.guard';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { UsersService } from './users.service';
-import { CheckPermission } from 'src/permissions/check-permission.decorator';
-import { Role } from 'src/roles/roles.enum';
+import { CheckPermission } from '../permissions/check-permission.decorator';
+import { Role } from '../roles/roles.enum';
 
 @Controller('users')
 export class UsersController {

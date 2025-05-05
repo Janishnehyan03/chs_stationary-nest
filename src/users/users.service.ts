@@ -83,6 +83,30 @@ export class UsersService {
     }
     return user;
   }
+  async findForLogin(username: string, role: string): Promise<UserDocument> {
+    if (role !== 'admin' && role !== 'teacher' && role !== 'student') {
+      throw new BadRequestException('Invalid role provided');
+    }
+
+    let query: any = {};
+    if (role === 'student') {
+      query.admissionNumber = username;
+    } else if (role === 'teacher') {
+      query.phone = username;
+    } else if (role === 'admin') {
+      query.name = username;
+    }
+
+    let user = await this.userModel.findOne(query).populate({
+      path: 'permissions',
+      model: 'Permission',
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    return user;
+  }
 
   async updateUser(
     id: string,

@@ -10,8 +10,8 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { CheckPermission } from 'src/permissions/check-permission.decorator';
+import { AuthGuard } from '../auth/auth.guard';
+import { CheckPermission } from '../permissions/check-permission.decorator';
 import { ClassesService } from './classes.service';
 import { CreateClassDto, UpdateClassDto } from './dto/class.dto';
 

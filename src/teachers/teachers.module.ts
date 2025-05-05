@@ -2,10 +2,10 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { TeachersService } from './teachers.service';
 import { TeachersController } from './teachers.controller';
-import { User, UserSchema } from 'src/users/schemas/user.schema';
-import { Invoice, InvoiceSchema } from 'src/invoices/schemas/invoice.schema';
-import { UsersModule } from 'src/users/users.module';
-import { PermissionModule } from 'src/permissions/permission.module';
+import { User, UserSchema } from '../users/schemas/user.schema';
+import { Invoice, InvoiceSchema } from '../invoices/schemas/invoice.schema';
+import { UsersModule } from '../users/users.module';
+import { PermissionModule } from '../permissions/permission.module';
 
 @Module({
   imports: [
