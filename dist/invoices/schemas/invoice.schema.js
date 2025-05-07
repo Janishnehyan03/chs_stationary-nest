@@ -18,6 +18,7 @@ let Invoice = class Invoice extends mongoose_2.Document {
     totalAmount;
     amountPaid;
     status;
+    paymentHistory;
     createdAt;
     updatedAt;
 };
@@ -48,9 +49,39 @@ __decorate([
     __metadata("design:type", Number)
 ], Invoice.prototype, "amountPaid", void 0);
 __decorate([
-    (0, mongoose_1.Prop)({ type: String, default: 'unpaid' }),
+    (0, mongoose_1.Prop)({
+        type: String,
+        default: 'unpaid',
+        enum: ['paid', 'unpaid', 'partially_paid'],
+    }),
     __metadata("design:type", String)
 ], Invoice.prototype, "status", void 0);
+__decorate([
+    (0, mongoose_1.Prop)({
+        type: [
+            {
+                _id: {
+                    type: mongoose_2.Schema.Types.ObjectId,
+                    default: () => new mongoose_2.Types.ObjectId(),
+                },
+                amount: { type: Number, required: true },
+                method: {
+                    type: String,
+                    enum: ['cash', 'online', 'balance', 'other'],
+                    required: true,
+                },
+                date: { type: Date, default: Date.now },
+                corrected: { type: Boolean, default: false },
+                correctionRef: {
+                    type: mongoose_2.Schema.Types.ObjectId,
+                    ref: 'Invoice.paymentHistory',
+                },
+            },
+        ],
+        default: [],
+    }),
+    __metadata("design:type", Array)
+], Invoice.prototype, "paymentHistory", void 0);
 exports.Invoice = Invoice = __decorate([
     (0, mongoose_1.Schema)({ timestamps: true })
 ], Invoice);

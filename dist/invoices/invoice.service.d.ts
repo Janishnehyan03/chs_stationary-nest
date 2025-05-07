@@ -1,4 +1,4 @@
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { PaginationParams } from '../common/dto/pagination.params';
 import { Product } from '../products/schemas/product.schema';
 import { User } from '../users/schemas/user.schema';
@@ -20,7 +20,8 @@ export declare class InvoiceService {
         totalPaidAmount: number;
         totalDueAmount: number;
     }>;
-    payInvoice(id: string, amount: number, useBalance?: boolean): Promise<Invoice>;
+    payInvoice(id: string, amount: number, method: 'cash' | 'online' | 'balance' | 'other', useBalance?: boolean): Promise<Invoice>;
+    editPayment(invoiceId: string, paymentId: string, newAmount: number, newMethod: 'cash' | 'online' | 'balance' | 'other'): Promise<Invoice>;
     getInvoiceOverview(filter?: 'day' | 'week' | 'month', startDate?: string, endDate?: string): Promise<{
         totalAmount: number;
         totalDue: number;
@@ -67,7 +68,7 @@ export declare class InvoiceService {
     }>;
     getStudentBalances({ page, limit }: PaginationParams): Promise<{
         data: (import("mongoose").Document<unknown, {}, User> & User & {
-            _id: import("mongoose").Types.ObjectId;
+            _id: Types.ObjectId;
         } & {
             __v: number;
         })[];

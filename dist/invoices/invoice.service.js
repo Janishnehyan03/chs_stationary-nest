@@ -274,17 +274,13 @@ let InvoiceService = class InvoiceService {
         const totalDueAmount = invoices.reduce((sum, invoice) => sum + (invoice.totalAmount - invoice.amountPaid), 0);
         return { invoices, totalPaidAmount, totalDueAmount };
     }
-    async payInvoice(id, amount, useBalance = false) {
-        const session = await this.invoiceModel.db.startSession();
-        session.startTransaction();
+    async payInvoice(id, amount, method, useBalance = false) {
         try {
-            const invoice = await this.invoiceModel.findById(id).session(session);
+            const invoice = await this.invoiceModel.findById(id);
             if (!invoice) {
                 throw new common_1.NotFoundException(`Invoice with ID ${id} not found.`);
             }
-            const student = await this.userModel
-                .findById(invoice.user)
-                .session(session);
+            const student = await this.userModel.findById(invoice.user);
             if (!student) {
                 throw new common_1.NotFoundException(`Student with ID ${invoice.user} not found.`);
             }
@@ -298,44 +294,135 @@ let InvoiceService = class InvoiceService {
             if (amountToPay > totalDue) {
                 throw new common_1.BadRequestException(`Amount to pay (₹${amountToPay}) exceeds the total due amount (₹${totalDue}).`);
             }
+            let paymentMethod = method;
             if (useBalance && student.balance > 0) {
-                console.log('Using balance:', useBalance);
-                console.log('Student balance before deduction:', student.balance);
                 const deduction = Math.min(student.balance, amountToPay);
                 student.balance -= deduction;
                 amountToPay -= deduction;
                 invoice.amountPaid += deduction;
-                console.log('Deducted from balance:', deduction);
-                console.log('Remaining amount to pay:', amountToPay);
+                if (deduction > 0) {
+                    invoice.paymentHistory.push({
+                        amount: deduction,
+                        method: 'balance',
+                        date: new Date(),
+                        corrected: false,
+                    });
+                }
+                paymentMethod = amountToPay > 0 ? method : 'balance';
             }
             if (amountToPay < 0) {
                 throw new common_1.InternalServerErrorException('Invalid payment calculation.');
             }
-            invoice.amountPaid += amountToPay;
+            if (amountToPay > 0) {
+                invoice.amountPaid += amountToPay;
+                invoice.paymentHistory.push({
+                    amount: amountToPay,
+                    method: paymentMethod,
+                    date: new Date(),
+                    corrected: false,
+                });
+            }
             if (invoice.amountPaid >= invoice.totalAmount) {
                 invoice.status = 'paid';
             }
             else if (invoice.amountPaid > 0) {
-                invoice.status = 'unpaid';
+                invoice.status = 'partially_paid';
             }
             else {
                 invoice.status = 'unpaid';
             }
-            await invoice.save({ session });
-            await student.save({ session });
-            await session.commitTransaction();
-            session.endSession();
+            await invoice.save();
+            await student.save();
             return invoice;
         }
         catch (error) {
-            await session.abortTransaction();
-            session.endSession();
             console.error('Error in payInvoice:', error);
             if (error instanceof common_1.NotFoundException ||
                 error instanceof common_1.BadRequestException) {
                 throw error;
             }
             throw new common_1.InternalServerErrorException('An error occurred while processing the payment.');
+        }
+    }
+    async editPayment(invoiceId, paymentId, newAmount, newMethod) {
+        try {
+            const invoice = await this.invoiceModel.findById(invoiceId);
+            if (!invoice) {
+                throw new common_1.NotFoundException(`Invoice with ID ${invoiceId} not found.`);
+            }
+            const payment = invoice.paymentHistory.find((payment) => payment._id.toString() === paymentId);
+            if (!payment) {
+                throw new common_1.NotFoundException(`Payment with ID ${paymentId} not found.`);
+            }
+            if (payment.corrected) {
+                throw new common_1.BadRequestException('This payment has already been corrected.');
+            }
+            const student = await this.userModel.findById(invoice.user);
+            if (!student) {
+                throw new common_1.NotFoundException(`Student with ID ${invoice.user} not found.`);
+            }
+            invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
+            student.balance = Math.round(Number(student.balance) || 0);
+            const originalAmount = Math.round(Number(payment.amount) || 0);
+            newAmount = Math.round(Number(newAmount) || 0);
+            if (newAmount < 0) {
+                throw new common_1.BadRequestException('New payment amount cannot be negative.');
+            }
+            const totalDue = invoice.totalAmount - (invoice.amountPaid - originalAmount);
+            if (newAmount > totalDue) {
+                throw new common_1.BadRequestException(`New amount (₹${newAmount}) exceeds the remaining due amount (₹${totalDue}).`);
+            }
+            invoice.amountPaid -= originalAmount;
+            if (payment.method === 'balance') {
+                student.balance += originalAmount;
+            }
+            if (newMethod === 'balance') {
+                if (student.balance < newAmount) {
+                    throw new common_1.BadRequestException(`Insufficient balance (₹${student.balance}) for payment of ₹${newAmount}.`);
+                }
+                student.balance -= newAmount;
+            }
+            payment.corrected = true;
+            const newPayment = {
+                _id: new mongoose_2.Types.ObjectId(),
+                amount: newAmount,
+                method: newMethod,
+                date: new Date(),
+                corrected: false,
+                correctionRef: payment._id,
+            };
+            invoice.paymentHistory.push({
+                ...newPayment,
+                _id: new mongoose_2.Types.ObjectId(newPayment._id.toString()),
+                amount: newAmount,
+                method: newMethod,
+                date: new Date(),
+                corrected: false,
+                correctionRef: payment._id
+                    ? payment._id
+                    : new mongoose_2.Types.ObjectId(),
+            });
+            invoice.amountPaid += newAmount;
+            if (invoice.amountPaid >= invoice.totalAmount) {
+                invoice.status = 'paid';
+            }
+            else if (invoice.amountPaid > 0) {
+                invoice.status = 'partially_paid';
+            }
+            else {
+                invoice.status = 'unpaid';
+            }
+            await invoice.save();
+            await student.save();
+            return invoice;
+        }
+        catch (error) {
+            console.error('Error in editPayment:', error);
+            if (error instanceof common_1.NotFoundException ||
+                error instanceof common_1.BadRequestException) {
+                throw error;
+            }
+            throw new common_1.InternalServerErrorException('An error occurred while editing the payment.');
         }
     }
     async getInvoiceOverview(filter, startDate, endDate) {

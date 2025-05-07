@@ -143,9 +143,27 @@ export class InvoiceController {
   payInvoice(
     @Param('id') id: string,
     @Body('amount') amount: number,
-    @Body('useBalance') useBalance: boolean,
+    @Body('method') method: 'cash' | 'online' | 'balance' | 'other',
+    @Body('useBalance') useBalance: boolean = false,
   ) {
-    return this.invoiceService.payInvoice(id, amount, useBalance);
+    return this.invoiceService.payInvoice(id, amount, method, useBalance);
+  }
+
+  @Patch('edit-payment/:invoiceId/:paymentId')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  editPayment(
+    @Param('invoiceId') invoiceId: string,
+    @Param('paymentId') paymentId: string,
+    @Body('newAmount') newAmount: number,
+    @Body('newMethod') newMethod: 'cash' | 'online' | 'balance' | 'other',
+  ) {
+    return this.invoiceService.editPayment(
+      invoiceId,
+      paymentId,
+      newAmount,
+      newMethod,
+    );
   }
 
   @Get('overview/data')

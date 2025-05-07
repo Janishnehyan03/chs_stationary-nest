@@ -58,7 +58,8 @@ export declare class InvoiceController {
         totalPaidAmount: number;
         totalDueAmount: number;
     }>;
-    payInvoice(id: string, amount: number, useBalance: boolean): Promise<Invoice>;
+    payInvoice(id: string, amount: number, method: 'cash' | 'online' | 'balance' | 'other', useBalance?: boolean): Promise<Invoice>;
+    editPayment(invoiceId: string, paymentId: string, newAmount: number, newMethod: 'cash' | 'online' | 'balance' | 'other'): Promise<Invoice>;
     getOverview(filter?: 'day' | 'week' | 'month', startDate?: string, endDate?: string): Promise<{
         totalAmount: number;
         totalDue: number;

@@ -78,8 +78,11 @@ let InvoiceController = class InvoiceController {
             totalDueAmount,
         };
     }
-    payInvoice(id, amount, useBalance) {
-        return this.invoiceService.payInvoice(id, amount, useBalance);
+    payInvoice(id, amount, method, useBalance = false) {
+        return this.invoiceService.payInvoice(id, amount, method, useBalance);
+    }
+    editPayment(invoiceId, paymentId, newAmount, newMethod) {
+        return this.invoiceService.editPayment(invoiceId, paymentId, newAmount, newMethod);
     }
     getOverview(filter, startDate, endDate) {
         return this.invoiceService.getInvoiceOverview(filter, startDate, endDate);
@@ -204,11 +207,24 @@ __decorate([
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)('amount')),
-    __param(2, (0, common_1.Body)('useBalance')),
+    __param(2, (0, common_1.Body)('method')),
+    __param(3, (0, common_1.Body)('useBalance')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Number, Boolean]),
+    __metadata("design:paramtypes", [String, Number, String, Boolean]),
     __metadata("design:returntype", void 0)
 ], InvoiceController.prototype, "payInvoice", null);
+__decorate([
+    (0, common_1.Patch)('edit-payment/:invoiceId/:paymentId'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Param)('invoiceId')),
+    __param(1, (0, common_1.Param)('paymentId')),
+    __param(2, (0, common_1.Body)('newAmount')),
+    __param(3, (0, common_1.Body)('newMethod')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String, Number, String]),
+    __metadata("design:returntype", void 0)
+], InvoiceController.prototype, "editPayment", null);
 __decorate([
     (0, common_1.Get)('overview/data'),
     (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),

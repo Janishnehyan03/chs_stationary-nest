@@ -8,7 +8,14 @@ export declare class Invoice extends Document {
     }[];
     totalAmount: number;
     amountPaid: number;
-    status: 'paid' | 'unpaid';
+    status: 'paid' | 'unpaid' | 'partially_paid';
+    paymentHistory: {
+        amount: number;
+        method: 'cash' | 'online' | 'balance' | 'other';
+        date: Date;
+        corrected: boolean;
+        correctionRef?: MongooseSchema.Types.ObjectId;
+    }[];
     createdAt: Date;
     updatedAt: Date;
 }

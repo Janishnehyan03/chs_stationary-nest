@@ -6,8 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Schema, Types } from 'mongoose';
 import { PaginationParams } from '../common/dto/pagination.params';
+import { ObjectId } from 'mongodb';
 import { Product } from '../products/schemas/product.schema';
 import { User } from '../users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
@@ -371,35 +372,27 @@ export class InvoiceService {
   async payInvoice(
     id: string,
     amount: number,
+    method: 'cash' | 'online' | 'balance' | 'other',
     useBalance: boolean = false,
   ): Promise<Invoice> {
-    const session = await this.invoiceModel.db.startSession();
-    session.startTransaction();
-
     try {
-      // Find the invoice and student within the transaction
-      const invoice = await this.invoiceModel.findById(id).session(session);
+      const invoice = await this.invoiceModel.findById(id);
       if (!invoice) {
         throw new NotFoundException(`Invoice with ID ${id} not found.`);
       }
 
-      const student = await this.userModel
-        .findById(invoice.user)
-        .session(session);
+      const student = await this.userModel.findById(invoice.user);
       if (!student) {
         throw new NotFoundException(
           `Student with ID ${invoice.user} not found.`,
         );
       }
 
-      // Ensure amountPaid and balance are valid numbers
       invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
       student.balance = Math.round(Number(student.balance) || 0);
-
       const totalDue = invoice.totalAmount - invoice.amountPaid;
       let amountToPay = Math.round(Number(amount) || 0);
 
-      // Validate the payment amount
       if (amountToPay <= 0) {
         throw new BadRequestException(
           'Amount to pay must be greater than zero.',
@@ -411,62 +404,172 @@ export class InvoiceService {
         );
       }
 
-      // Deduct from student's balance if applicable
+      let paymentMethod = method;
       if (useBalance && student.balance > 0) {
-        console.log('Using balance:', useBalance);
-        console.log('Student balance before deduction:', student.balance);
-
         const deduction = Math.min(student.balance, amountToPay);
         student.balance -= deduction;
         amountToPay -= deduction;
-
-        // Ensure the deducted amount is added to invoice.amountPaid
         invoice.amountPaid += deduction;
 
-        console.log('Deducted from balance:', deduction);
-        console.log('Remaining amount to pay:', amountToPay);
+        if (deduction > 0) {
+          invoice.paymentHistory.push({
+            amount: deduction,
+            method: 'balance',
+            date: new Date(),
+            corrected: false,
+          });
+        }
+
+        paymentMethod = amountToPay > 0 ? method : 'balance';
       }
 
-      // Ensure amountToPay is non-negative
       if (amountToPay < 0) {
         throw new InternalServerErrorException('Invalid payment calculation.');
       }
 
-      // Apply the remaining payment to the invoice
-      invoice.amountPaid += amountToPay;
+      if (amountToPay > 0) {
+        invoice.amountPaid += amountToPay;
+        invoice.paymentHistory.push({
+          amount: amountToPay,
+          method: paymentMethod,
+          date: new Date(),
+          corrected: false,
+        });
+      }
 
-      // Update invoice status
       if (invoice.amountPaid >= invoice.totalAmount) {
         invoice.status = 'paid';
       } else if (invoice.amountPaid > 0) {
-        invoice.status = 'unpaid'; // Indicate partial payment
+        invoice.status = 'partially_paid';
       } else {
         invoice.status = 'unpaid';
       }
 
-      // Save changes within the transaction
-      await invoice.save({ session });
-      await student.save({ session });
-
-      // Commit the transaction
-      await session.commitTransaction();
-      session.endSession();
+      await invoice.save();
+      await student.save();
 
       return invoice;
     } catch (error) {
-      // Rollback the transaction on error
-      await session.abortTransaction();
-      session.endSession();
-
       console.error('Error in payInvoice:', error);
       if (
         error instanceof NotFoundException ||
         error instanceof BadRequestException
       ) {
-        throw error; // Re-throw known exceptions
+        throw error;
       }
       throw new InternalServerErrorException(
         'An error occurred while processing the payment.',
+      );
+    }
+  }
+
+  // Service method to edit an existing payment
+  async editPayment(
+    invoiceId: string,
+    paymentId: string,
+    newAmount: number,
+    newMethod: 'cash' | 'online' | 'balance' | 'other',
+  ): Promise<Invoice> {
+    try {
+      const invoice = await this.invoiceModel.findById(invoiceId);
+      if (!invoice) {
+        throw new NotFoundException(`Invoice with ID ${invoiceId} not found.`);
+      }
+
+      const payment = invoice.paymentHistory.find(
+        (payment: any) => payment._id.toString() === paymentId,
+      );
+      if (!payment) {
+        throw new NotFoundException(`Payment with ID ${paymentId} not found.`);
+      }
+      if (payment.corrected) {
+        throw new BadRequestException(
+          'This payment has already been corrected.',
+        );
+      }
+
+      const student = await this.userModel.findById(invoice.user);
+      if (!student) {
+        throw new NotFoundException(
+          `Student with ID ${invoice.user} not found.`,
+        );
+      }
+
+      invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
+      student.balance = Math.round(Number(student.balance) || 0);
+      const originalAmount = Math.round(Number(payment.amount) || 0);
+      newAmount = Math.round(Number(newAmount) || 0);
+
+      if (newAmount < 0) {
+        throw new BadRequestException('New payment amount cannot be negative.');
+      }
+
+      const totalDue =
+        invoice.totalAmount - (invoice.amountPaid - originalAmount);
+      if (newAmount > totalDue) {
+        throw new BadRequestException(
+          `New amount (₹${newAmount}) exceeds the remaining due amount (₹${totalDue}).`,
+        );
+      }
+
+      invoice.amountPaid -= originalAmount;
+      if (payment.method === 'balance') {
+        student.balance += originalAmount;
+      }
+
+      if (newMethod === 'balance') {
+        if (student.balance < newAmount) {
+          throw new BadRequestException(
+            `Insufficient balance (₹${student.balance}) for payment of ₹${newAmount}.`,
+          );
+        }
+        student.balance -= newAmount;
+      }
+
+      payment.corrected = true;
+      const newPayment = {
+        _id: new Types.ObjectId(),
+        amount: newAmount,
+        method: newMethod,
+        date: new Date(),
+        corrected: false,
+        correctionRef: (payment as any)._id,
+      };
+      invoice.paymentHistory.push({
+        ...(newPayment as any),
+        _id: new Types.ObjectId((newPayment as any)._id.toString()),
+        amount: newAmount,
+        method: newMethod,
+        date: new Date(),
+        corrected: false,
+        correctionRef: (payment as any)._id
+          ? (payment as any)._id
+          : new Types.ObjectId(),
+      });
+      invoice.amountPaid += newAmount;
+
+      if (invoice.amountPaid >= invoice.totalAmount) {
+        invoice.status = 'paid';
+      } else if (invoice.amountPaid > 0) {
+        invoice.status = 'partially_paid';
+      } else {
+        invoice.status = 'unpaid';
+      }
+
+      await invoice.save();
+      await student.save();
+
+      return invoice;
+    } catch (error) {
+      console.error('Error in editPayment:', error);
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      throw new InternalServerErrorException(
+        'An error occurred while editing the payment.',
       );
     }
   }
@@ -650,7 +753,6 @@ export class InvoiceService {
       studentInvoice.pendingAmount +=
         (invoice.totalAmount || 0) - (invoice.amountPaid || 0);
     });
-
 
     // Format invoice data
     const invoiceData = Array.from(studentInvoiceMap.entries()).map(
