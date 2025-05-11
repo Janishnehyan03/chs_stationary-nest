@@ -592,15 +592,15 @@ let InvoiceService = class InvoiceService {
     }
     async getPaidInvoices({ page = 1, limit = 40, search }) {
         const skip = (page - 1) * limit;
-        let query = this.invoiceModel.find({
+        const filter = {
             $or: [
                 { status: 'paid' },
+                { status: 'partially_paid' },
                 { status: 'unpaid', amountPaid: { $gt: 0 } },
             ],
-        });
-        const totalQuery = this.invoiceModel.find({
-            $or: [{ status: 'paid' }, { status: 'unpaid', amountPaid: { $gt: 0 } }],
-        });
+        };
+        const query = this.invoiceModel.find(filter);
+        const totalQuery = this.invoiceModel.find(filter);
         const [invoices, total] = await Promise.all([
             query
                 .skip(skip)
