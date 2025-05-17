@@ -807,7 +807,7 @@ export class InvoiceService {
 
   async getPaidInvoices({ page = 1, limit = 40, search }: PaginationParams) {
     const skip = (page - 1) * limit;
-  
+
     const filter = {
       $or: [
         { status: 'paid' },
@@ -815,10 +815,10 @@ export class InvoiceService {
         { status: 'unpaid', amountPaid: { $gt: 0 } },
       ],
     };
-  
+
     const query = this.invoiceModel.find(filter);
     const totalQuery = this.invoiceModel.find(filter);
-  
+
     const [invoices, total] = await Promise.all([
       query
         .skip(skip)
@@ -831,7 +831,7 @@ export class InvoiceService {
         .exec(),
       totalQuery.countDocuments().exec(),
     ]);
-  
+
     return {
       data: invoices,
       total,
@@ -840,7 +840,6 @@ export class InvoiceService {
       totalPages: Math.ceil(total / limit),
     };
   }
-  
 
   async getDueInvoices({ page = 1, limit = 40, search }: PaginationParams) {
     const skip = (page - 1) * limit;

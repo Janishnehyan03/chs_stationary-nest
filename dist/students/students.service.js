@@ -53,7 +53,10 @@ let StudentsService = class StudentsService {
             .lean();
         const studentIds = students.map((student) => student._id);
         const invoices = await this.invoiceModel
-            .find({ user: { $in: studentIds }, status: 'unpaid' })
+            .find({
+            user: { $in: studentIds },
+            status: { $in: ['unpaid', 'partially_paid'] },
+        })
             .populate({
             path: 'user',
             populate: {

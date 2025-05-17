@@ -20,7 +20,7 @@ async function bootstrap() {
     }),
   );
 
-  const PORT = process.env.PORT || 5000;
+  const PORT = process.env.PORT || 5001;
   await app.listen(PORT);
   Logger.log(`Server running on port ${PORT}`, 'Bootstrap');
 }

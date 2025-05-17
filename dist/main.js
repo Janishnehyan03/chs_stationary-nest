@@ -16,7 +16,7 @@ async function bootstrap() {
         ],
         credentials: true,
     }));
-    const PORT = process.env.PORT || 5000;
+    const PORT = process.env.PORT || 5001;
     await app.listen(PORT);
     common_1.Logger.log(`Server running on port ${PORT}`, 'Bootstrap');
 }
