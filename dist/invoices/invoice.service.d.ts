@@ -45,15 +45,13 @@ export declare class InvoiceService {
         totalPages: number;
     }>;
     getPaidInvoices({ page, limit, search }: PaginationParams): Promise<{
-        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
-            _id: unknown;
-        }> & {
-            __v: number;
-        })[];
+        data: any[];
         total: number;
         page: number;
         limit: number;
         totalPages: number;
+        paymentMethodTotals: Record<string, number>;
+        amountPaid: number;
     }>;
     getDueInvoices({ page, limit, search }: PaginationParams): Promise<{
         data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{

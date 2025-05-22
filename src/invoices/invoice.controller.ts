@@ -62,6 +62,7 @@ export class InvoiceController {
   async searchInvoices(@Query('search') search: string): Promise<Invoice[]> {
     return this.invoiceService.searchInvoices(search);
   }
+  
 
   // Total Paid - Only paid invoices
   @Get('paid/all')

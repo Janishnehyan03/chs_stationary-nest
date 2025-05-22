@@ -19,15 +19,13 @@ export declare class InvoiceController {
     }>;
     searchInvoices(search: string): Promise<Invoice[]>;
     getAllPaidInvoices(page?: number, limit?: number, search?: string): Promise<{
-        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
-            _id: unknown;
-        }> & {
-            __v: number;
-        })[];
+        data: any[];
         total: number;
         page: number;
         limit: number;
         totalPages: number;
+        paymentMethodTotals: Record<string, number>;
+        amountPaid: number;
     }>;
     getAllDueInvoices(page?: number, limit?: number, search?: string): Promise<{
         data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{

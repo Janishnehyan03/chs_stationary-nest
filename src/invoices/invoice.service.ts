@@ -46,8 +46,8 @@ export class InvoiceService {
       throw new ForbiddenException('Admins are not allowed for invoices.');
     }
 
-    const session = await this.invoiceModel.db.startSession();
-    session.startTransaction();
+    // const session = await this.invoiceModel.db.startSession();
+    // session.startTransaction();
 
     try {
       // Validate and update stock
@@ -69,9 +69,8 @@ export class InvoiceService {
         }
 
         // Fetch the product
-        const product = await this.productModel
-          .findById(item.product)
-          .session(session);
+        const product = await this.productModel.findById(item.product);
+        // .session(session);
         if (!product) {
           throw new NotFoundException(
             `Product with ID ${item.product} not found.`,
@@ -85,21 +84,21 @@ export class InvoiceService {
 
         // Deduct stock
         product.stock -= item.quantity;
-        await product.save({ session });
+        await product.save();
       }
 
       // Create the invoice
       const newInvoice = new this.invoiceModel(invoiceDto);
-      const savedInvoice = await newInvoice.save({ session });
+      const savedInvoice = await newInvoice.save();
 
       // Commit the transaction
-      await session.commitTransaction();
-      session.endSession();
+      // await session.commitTransaction();
+      // session.endSession();
 
       return savedInvoice;
     } catch (error) {
-      await session.abortTransaction();
-      session.endSession();
+      // await session.abortTransaction();
+      // session.endSession();
       throw new InternalServerErrorException(
         `Invoice creation failed: ${error.message}`,
       );
@@ -806,40 +805,99 @@ export class InvoiceService {
   }
 
   async getPaidInvoices({ page = 1, limit = 40, search }: PaginationParams) {
-    const skip = (page - 1) * limit;
+  const skip = (page - 1) * limit;
 
-    const filter = {
+  // Build filter for paid/partially_paid/unpaid with amountPaid > 0
+  const filter: any = {
+    $or: [
+      { status: 'paid' },
+      { status: 'partially_paid' },
+      { status: 'unpaid', amountPaid: { $gt: 0 } },
+    ],
+  };
+
+  // If search is provided, add user name or admissionNumber filter
+  if (search && search.trim()) {
+    if (!filter.$and) filter.$and = [];
+    filter.$and.push({
       $or: [
-        { status: 'paid' },
-        { status: 'partially_paid' },
-        { status: 'unpaid', amountPaid: { $gt: 0 } },
+        { 'user.name': { $regex: search, $options: 'i' } },
+        { 'user.admissionNumber': { $regex: search, $options: 'i' } },
       ],
-    };
-
-    const query = this.invoiceModel.find(filter);
-    const totalQuery = this.invoiceModel.find(filter);
-
-    const [invoices, total] = await Promise.all([
-      query
-        .skip(skip)
-        .limit(limit)
-        .populate({
-          path: 'user',
-          populate: { path: 'class', model: 'Class' },
-        })
-        .sort({ createdAt: -1 })
-        .exec(),
-      totalQuery.countDocuments().exec(),
-    ]);
-
-    return {
-      data: invoices,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    };
+    });
   }
+
+  // Populate user and class for filtering by user fields
+  const query = this.invoiceModel.find(filter).populate({
+    path: 'user',
+    populate: { path: 'class', model: 'Class' },
+  });
+  const totalQuery = this.invoiceModel.find(filter);
+
+  const [invoices, total] = await Promise.all([
+    query.skip(skip).limit(limit).sort({ createdAt: -1 }).lean().exec(),
+    totalQuery.countDocuments().exec(),
+  ]);
+
+  // Add payment type(s) and payment method totals, but do not exceed amountPaid
+  const data = invoices.map((invoice: any) => {
+    let paymentTypes: string[] = [];
+    const paymentMethodTotals: Record<string, number> = {};
+
+    if (
+      Array.isArray(invoice.paymentHistory) &&
+      invoice.paymentHistory.length > 0
+    ) {
+      let runningTotal = 0;
+      for (const p of invoice.paymentHistory) {
+        if (runningTotal >= invoice.amountPaid) break;
+        const method = String(p.method);
+        const amountToAdd = Math.min(
+          p.amount || 0,
+          invoice.amountPaid - runningTotal,
+        );
+        paymentTypes.push(method);
+        paymentMethodTotals[method] =
+          (paymentMethodTotals[method] || 0) + amountToAdd;
+        runningTotal += amountToAdd;
+      }
+      paymentTypes = [...new Set(paymentTypes)];
+    }
+    return {
+      ...invoice,
+      paymentTypes,
+      paymentMethodTotals,
+    };
+  });
+
+  // Calculate overall payment method totals for all returned invoices
+  const overallPaymentMethodTotals: Record<string, number> = {};
+  data.forEach((invoice: any) => {
+    for (const [method, amount] of Object.entries(
+      invoice.paymentMethodTotals,
+    )) {
+      overallPaymentMethodTotals[method] =
+        (overallPaymentMethodTotals[method] || 0) + Number(amount);
+    }
+  });
+
+  // Calculate total amount paid across all filtered invoices
+  const totalAmountPaid = invoices.reduce(
+    (sum, inv) => sum + (inv.amountPaid || 0),
+    0
+  );
+
+
+  return {
+    data,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    paymentMethodTotals: overallPaymentMethodTotals,
+    amountPaid: totalAmountPaid,
+  };
+}
 
   async getDueInvoices({ page = 1, limit = 40, search }: PaginationParams) {
     const skip = (page - 1) * limit;
