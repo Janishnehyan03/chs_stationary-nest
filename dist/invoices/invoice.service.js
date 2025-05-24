@@ -276,22 +276,20 @@ let InvoiceService = class InvoiceService {
             if (!student) {
                 throw new common_1.NotFoundException(`Student with ID ${invoice.user} not found.`);
             }
-            invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
-            student.balance = Math.round(Number(student.balance) || 0);
-            const totalDue = invoice.totalAmount - invoice.amountPaid;
-            let amountToPay = Math.round(Number(amount) || 0);
-            if (amountToPay <= 0) {
-                throw new common_1.BadRequestException('Amount to pay must be greater than zero.');
-            }
+            invoice.amountPaid = Number(invoice.amountPaid) || 0;
+            student.balance = Number(student.balance) || 0;
+            invoice.totalAmount = Number(invoice.totalAmount) || 0;
+            const totalDue = Number((invoice.totalAmount - invoice.amountPaid).toFixed(2));
+            let amountToPay = Number(Number(amount).toFixed(2));
             if (amountToPay > totalDue) {
-                throw new common_1.BadRequestException(`Amount to pay (₹${amountToPay}) exceeds the total due amount (₹${totalDue}).`);
+                throw new common_1.BadRequestException(`Amount to pay (₹${amountToPay.toFixed(2)}) exceeds the total due amount (₹${totalDue.toFixed(2)}).`);
             }
             let paymentMethod = method;
             if (useBalance && student.balance > 0) {
-                const deduction = Math.min(student.balance, amountToPay);
-                student.balance -= deduction;
-                amountToPay -= deduction;
-                invoice.amountPaid += deduction;
+                const deduction = Number(Math.min(student.balance, amountToPay).toFixed(2));
+                student.balance = Number((student.balance - deduction).toFixed(2));
+                amountToPay = Number((amountToPay - deduction).toFixed(2));
+                invoice.amountPaid = Number((invoice.amountPaid + deduction).toFixed(2));
                 if (deduction > 0) {
                     invoice.paymentHistory.push({
                         amount: deduction,
@@ -306,7 +304,7 @@ let InvoiceService = class InvoiceService {
                 throw new common_1.InternalServerErrorException('Invalid payment calculation.');
             }
             if (amountToPay > 0) {
-                invoice.amountPaid += amountToPay;
+                invoice.amountPaid = Number((invoice.amountPaid + amountToPay).toFixed(2));
                 invoice.paymentHistory.push({
                     amount: amountToPay,
                     method: paymentMethod,
@@ -314,7 +312,7 @@ let InvoiceService = class InvoiceService {
                     corrected: false,
                 });
             }
-            if (invoice.amountPaid >= invoice.totalAmount) {
+            if (Math.abs(invoice.amountPaid - invoice.totalAmount) < 0.01) {
                 invoice.status = 'paid';
             }
             else if (invoice.amountPaid > 0) {

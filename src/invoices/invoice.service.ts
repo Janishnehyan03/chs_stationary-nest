@@ -387,28 +387,34 @@ export class InvoiceService {
         );
       }
 
-      invoice.amountPaid = Math.round(Number(invoice.amountPaid) || 0);
-      student.balance = Math.round(Number(student.balance) || 0);
-      const totalDue = invoice.totalAmount - invoice.amountPaid;
-      let amountToPay = Math.round(Number(amount) || 0);
+      // Ensure amounts are treated as numbers with decimal precision
+      invoice.amountPaid = Number(invoice.amountPaid) || 0;
+      student.balance = Number(student.balance) || 0;
+      invoice.totalAmount = Number(invoice.totalAmount) || 0;
 
-      if (amountToPay <= 0) {
-        throw new BadRequestException(
-          'Amount to pay must be greater than zero.',
-        );
-      }
+      // Round to 2 decimal places to avoid floating-point precision issues
+      const totalDue = Number(
+        (invoice.totalAmount - invoice.amountPaid).toFixed(2),
+      );
+      let amountToPay = Number(Number(amount).toFixed(2));
+
       if (amountToPay > totalDue) {
         throw new BadRequestException(
-          `Amount to pay (₹${amountToPay}) exceeds the total due amount (₹${totalDue}).`,
+          `Amount to pay (₹${amountToPay.toFixed(2)}) exceeds the total due amount (₹${totalDue.toFixed(2)}).`,
         );
       }
 
       let paymentMethod = method;
       if (useBalance && student.balance > 0) {
-        const deduction = Math.min(student.balance, amountToPay);
-        student.balance -= deduction;
-        amountToPay -= deduction;
-        invoice.amountPaid += deduction;
+        const deduction = Number(
+          Math.min(student.balance, amountToPay).toFixed(2),
+        );
+
+        student.balance = Number((student.balance - deduction).toFixed(2));
+        amountToPay = Number((amountToPay - deduction).toFixed(2));
+        invoice.amountPaid = Number(
+          (invoice.amountPaid + deduction).toFixed(2),
+        );
 
         if (deduction > 0) {
           invoice.paymentHistory.push({
@@ -427,7 +433,9 @@ export class InvoiceService {
       }
 
       if (amountToPay > 0) {
-        invoice.amountPaid += amountToPay;
+        invoice.amountPaid = Number(
+          (invoice.amountPaid + amountToPay).toFixed(2),
+        );
         invoice.paymentHistory.push({
           amount: amountToPay,
           method: paymentMethod,
@@ -436,7 +444,8 @@ export class InvoiceService {
         });
       }
 
-      if (invoice.amountPaid >= invoice.totalAmount) {
+      // Check status with small tolerance for floating-point comparison
+      if (Math.abs(invoice.amountPaid - invoice.totalAmount) < 0.01) {
         invoice.status = 'paid';
       } else if (invoice.amountPaid > 0) {
         invoice.status = 'partially_paid';
@@ -805,99 +814,98 @@ export class InvoiceService {
   }
 
   async getPaidInvoices({ page = 1, limit = 40, search }: PaginationParams) {
-  const skip = (page - 1) * limit;
+    const skip = (page - 1) * limit;
 
-  // Build filter for paid/partially_paid/unpaid with amountPaid > 0
-  const filter: any = {
-    $or: [
-      { status: 'paid' },
-      { status: 'partially_paid' },
-      { status: 'unpaid', amountPaid: { $gt: 0 } },
-    ],
-  };
-
-  // If search is provided, add user name or admissionNumber filter
-  if (search && search.trim()) {
-    if (!filter.$and) filter.$and = [];
-    filter.$and.push({
+    // Build filter for paid/partially_paid/unpaid with amountPaid > 0
+    const filter: any = {
       $or: [
-        { 'user.name': { $regex: search, $options: 'i' } },
-        { 'user.admissionNumber': { $regex: search, $options: 'i' } },
+        { status: 'paid' },
+        { status: 'partially_paid' },
+        { status: 'unpaid', amountPaid: { $gt: 0 } },
       ],
-    });
-  }
-
-  // Populate user and class for filtering by user fields
-  const query = this.invoiceModel.find(filter).populate({
-    path: 'user',
-    populate: { path: 'class', model: 'Class' },
-  });
-  const totalQuery = this.invoiceModel.find(filter);
-
-  const [invoices, total] = await Promise.all([
-    query.skip(skip).limit(limit).sort({ createdAt: -1 }).lean().exec(),
-    totalQuery.countDocuments().exec(),
-  ]);
-
-  // Add payment type(s) and payment method totals, but do not exceed amountPaid
-  const data = invoices.map((invoice: any) => {
-    let paymentTypes: string[] = [];
-    const paymentMethodTotals: Record<string, number> = {};
-
-    if (
-      Array.isArray(invoice.paymentHistory) &&
-      invoice.paymentHistory.length > 0
-    ) {
-      let runningTotal = 0;
-      for (const p of invoice.paymentHistory) {
-        if (runningTotal >= invoice.amountPaid) break;
-        const method = String(p.method);
-        const amountToAdd = Math.min(
-          p.amount || 0,
-          invoice.amountPaid - runningTotal,
-        );
-        paymentTypes.push(method);
-        paymentMethodTotals[method] =
-          (paymentMethodTotals[method] || 0) + amountToAdd;
-        runningTotal += amountToAdd;
-      }
-      paymentTypes = [...new Set(paymentTypes)];
-    }
-    return {
-      ...invoice,
-      paymentTypes,
-      paymentMethodTotals,
     };
-  });
 
-  // Calculate overall payment method totals for all returned invoices
-  const overallPaymentMethodTotals: Record<string, number> = {};
-  data.forEach((invoice: any) => {
-    for (const [method, amount] of Object.entries(
-      invoice.paymentMethodTotals,
-    )) {
-      overallPaymentMethodTotals[method] =
-        (overallPaymentMethodTotals[method] || 0) + Number(amount);
+    // If search is provided, add user name or admissionNumber filter
+    if (search && search.trim()) {
+      if (!filter.$and) filter.$and = [];
+      filter.$and.push({
+        $or: [
+          { 'user.name': { $regex: search, $options: 'i' } },
+          { 'user.admissionNumber': { $regex: search, $options: 'i' } },
+        ],
+      });
     }
-  });
 
-  // Calculate total amount paid across all filtered invoices
-  const totalAmountPaid = invoices.reduce(
-    (sum, inv) => sum + (inv.amountPaid || 0),
-    0
-  );
+    // Populate user and class for filtering by user fields
+    const query = this.invoiceModel.find(filter).populate({
+      path: 'user',
+      populate: { path: 'class', model: 'Class' },
+    });
+    const totalQuery = this.invoiceModel.find(filter);
 
+    const [invoices, total] = await Promise.all([
+      query.skip(skip).limit(limit).sort({ createdAt: -1 }).lean().exec(),
+      totalQuery.countDocuments().exec(),
+    ]);
 
-  return {
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-    paymentMethodTotals: overallPaymentMethodTotals,
-    amountPaid: totalAmountPaid,
-  };
-}
+    // Add payment type(s) and payment method totals, but do not exceed amountPaid
+    const data = invoices.map((invoice: any) => {
+      let paymentTypes: string[] = [];
+      const paymentMethodTotals: Record<string, number> = {};
+
+      if (
+        Array.isArray(invoice.paymentHistory) &&
+        invoice.paymentHistory.length > 0
+      ) {
+        let runningTotal = 0;
+        for (const p of invoice.paymentHistory) {
+          if (runningTotal >= invoice.amountPaid) break;
+          const method = String(p.method);
+          const amountToAdd = Math.min(
+            p.amount || 0,
+            invoice.amountPaid - runningTotal,
+          );
+          paymentTypes.push(method);
+          paymentMethodTotals[method] =
+            (paymentMethodTotals[method] || 0) + amountToAdd;
+          runningTotal += amountToAdd;
+        }
+        paymentTypes = [...new Set(paymentTypes)];
+      }
+      return {
+        ...invoice,
+        paymentTypes,
+        paymentMethodTotals,
+      };
+    });
+
+    // Calculate overall payment method totals for all returned invoices
+    const overallPaymentMethodTotals: Record<string, number> = {};
+    data.forEach((invoice: any) => {
+      for (const [method, amount] of Object.entries(
+        invoice.paymentMethodTotals,
+      )) {
+        overallPaymentMethodTotals[method] =
+          (overallPaymentMethodTotals[method] || 0) + Number(amount);
+      }
+    });
+
+    // Calculate total amount paid across all filtered invoices
+    const totalAmountPaid = invoices.reduce(
+      (sum, inv) => sum + (inv.amountPaid || 0),
+      0,
+    );
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      paymentMethodTotals: overallPaymentMethodTotals,
+      amountPaid: totalAmountPaid,
+    };
+  }
 
   async getDueInvoices({ page = 1, limit = 40, search }: PaginationParams) {
     const skip = (page - 1) * limit;
