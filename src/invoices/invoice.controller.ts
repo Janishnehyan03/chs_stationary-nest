@@ -19,7 +19,7 @@ import { Invoice } from './schemas/invoice.schema';
 
 @Controller('invoices')
 export class InvoiceController {
-  constructor(private readonly invoiceService: InvoiceService) {}
+  constructor(private readonly invoiceService: InvoiceService) { }
 
   @Post()
   @Roles(Role.Admin)
@@ -62,7 +62,7 @@ export class InvoiceController {
   async searchInvoices(@Query('search') search: string): Promise<Invoice[]> {
     return this.invoiceService.searchInvoices(search);
   }
-  
+
 
   // Total Paid - Only paid invoices
   @Get('paid/all')
@@ -150,6 +150,18 @@ export class InvoiceController {
     return this.invoiceService.payInvoice(id, amount, method, useBalance);
   }
 
+  @Patch('bulk-pay/:userId')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  bulkPayInvoices(
+    @Param('userId') userId: string,
+    @Body('amount') amount: number,
+    @Body('method') method: 'cash' | 'online' | 'balance' | 'other',
+    @Body('useBalance') useBalance: boolean = false,
+  ) {
+    return this.invoiceService.bulkPayInvoices(userId, amount, method, useBalance);
+  }
+
   @Patch('edit-payment/:invoiceId/:paymentId')
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)
@@ -171,7 +183,7 @@ export class InvoiceController {
   @Roles(Role.Admin)
   @UseGuards(AuthGuard, RolesGuard)
   getOverview(
-    @Query('filter') filter?: 'day' | 'week' | 'month',
+    @Query('filter') filter?: 'day' | 'week' | 'month' | 'year',
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {

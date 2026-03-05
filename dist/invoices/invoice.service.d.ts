@@ -21,8 +21,13 @@ export declare class InvoiceService {
         totalDueAmount: number;
     }>;
     payInvoice(id: string, amount: number, method: 'cash' | 'online' | 'balance' | 'other', useBalance?: boolean): Promise<Invoice>;
+    bulkPayInvoices(userId: string, amount: number, method: 'cash' | 'online' | 'balance' | 'other', useBalance?: boolean): Promise<{
+        message: string;
+        paidInvoicesCount: number;
+        balanceAdded: number;
+    }>;
     editPayment(invoiceId: string, paymentId: string, newAmount: number, newMethod: 'cash' | 'online' | 'balance' | 'other'): Promise<Invoice>;
-    getInvoiceOverview(filter?: 'day' | 'week' | 'month', startDate?: string, endDate?: string): Promise<{
+    getInvoiceOverview(filter?: 'day' | 'week' | 'month' | 'year', startDate?: string, endDate?: string): Promise<{
         totalAmount: number;
         totalDue: number;
         totalStudentBalance: number;
@@ -34,8 +39,8 @@ export declare class InvoiceService {
         totalDueAmount: number;
     }>;
     getAllPurchases({ page, limit }: PaginationParams): Promise<{
-        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
-            _id: unknown;
+        data: (import("mongoose").Document<unknown, {}, Invoice, {}, {}> & Invoice & Required<{
+            _id: Types.ObjectId;
         }> & {
             __v: number;
         })[];
@@ -54,8 +59,8 @@ export declare class InvoiceService {
         amountPaid: number;
     }>;
     getDueInvoices({ page, limit, search }: PaginationParams): Promise<{
-        data: (import("mongoose").Document<unknown, {}, Invoice> & Invoice & Required<{
-            _id: unknown;
+        data: (import("mongoose").Document<unknown, {}, Invoice, {}, {}> & Invoice & Required<{
+            _id: Types.ObjectId;
         }> & {
             __v: number;
         })[];
@@ -65,7 +70,7 @@ export declare class InvoiceService {
         totalPages: number;
     }>;
     getStudentBalances({ page, limit }: PaginationParams): Promise<{
-        data: (import("mongoose").Document<unknown, {}, User> & User & {
+        data: (import("mongoose").Document<unknown, {}, User, {}, {}> & User & {
             _id: Types.ObjectId;
         } & {
             __v: number;
@@ -80,10 +85,10 @@ export declare class InvoiceService {
         totalRevenue: number;
         totalProductsSold: number;
         productSales: {
-            name: string;
-            quantity: number;
             revenue: number;
             profit: number;
+            name: string;
+            quantity: number;
         }[];
     }>;
     delete(id: string): Promise<any>;

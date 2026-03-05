@@ -18,6 +18,7 @@ let User = class User {
     role;
     permissions;
     admissionNumber;
+    rollNumber;
     class;
     balance;
     phone;
@@ -28,11 +29,7 @@ __decorate([
     __metadata("design:type", String)
 ], User.prototype, "name", void 0);
 __decorate([
-    (0, mongoose_1.Prop)({
-        required: function () {
-            return this.role === 'admin';
-        },
-    }),
+    (0, mongoose_1.Prop)({ required: false }),
     __metadata("design:type", String)
 ], User.prototype, "password", void 0);
 __decorate([
@@ -50,19 +47,19 @@ __decorate([
     (0, mongoose_1.Prop)({
         unique: true,
         sparse: true,
-        required: function () {
-            return this.role === 'student';
-        },
     }),
     __metadata("design:type", String)
 ], User.prototype, "admissionNumber", void 0);
 __decorate([
     (0, mongoose_1.Prop)({
+        sparse: true,
+    }),
+    __metadata("design:type", String)
+], User.prototype, "rollNumber", void 0);
+__decorate([
+    (0, mongoose_1.Prop)({
         type: mongoose_2.Types.ObjectId,
         ref: 'Class',
-        required: function () {
-            return this.role === 'student';
-        },
     }),
     __metadata("design:type", mongoose_2.Types.ObjectId)
 ], User.prototype, "class", void 0);

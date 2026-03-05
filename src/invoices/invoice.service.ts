@@ -8,7 +8,6 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Schema, Types } from 'mongoose';
 import { PaginationParams } from '../common/dto/pagination.params';
-import { ObjectId } from 'mongodb';
 import { Product } from '../products/schemas/product.schema';
 import { User } from '../users/schemas/user.schema';
 import { CreateInvoiceDto } from './dto/invoice.dto';
@@ -21,7 +20,7 @@ export class InvoiceService {
     @InjectModel(Product.name) private productModel: Model<Product>,
     @InjectModel(User.name) private studentModel: Model<User>,
     @InjectModel(User.name) private userModel: Model<User>,
-  ) {}
+  ) { }
 
   async create(invoiceDto: CreateInvoiceDto): Promise<Invoice> {
     const { user, items, totalAmount } = invoiceDto;
@@ -398,10 +397,10 @@ export class InvoiceService {
       );
       let amountToPay = Number(Number(amount).toFixed(2));
 
+      let excess = 0;
       if (amountToPay > totalDue) {
-        throw new BadRequestException(
-          `Amount to pay (₹${amountToPay.toFixed(2)}) exceeds the total due amount (₹${totalDue.toFixed(2)}).`,
-        );
+        excess = Number((amountToPay - totalDue).toFixed(2));
+        amountToPay = totalDue;
       }
 
       let paymentMethod = method;
@@ -454,6 +453,57 @@ export class InvoiceService {
       }
 
       await invoice.save();
+
+      // Handle excess payment: Pay other invoices or add to balance
+      if (excess > 0) {
+        const otherInvoices = await this.invoiceModel
+          .find({
+            user: invoice.user,
+            _id: { $ne: invoice._id },
+            status: { $in: ['unpaid', 'partially_paid'] },
+          })
+          .sort({ createdAt: 1 })
+          .exec();
+
+        for (const otherInvoice of otherInvoices) {
+          if (excess <= 0) break;
+
+          otherInvoice.amountPaid = Number(otherInvoice.amountPaid) || 0;
+          otherInvoice.totalAmount = Number(otherInvoice.totalAmount) || 0;
+          const otherDue = Number(
+            (otherInvoice.totalAmount - otherInvoice.amountPaid).toFixed(2),
+          );
+
+          if (otherDue <= 0) continue;
+
+          const toPay = Number(Math.min(excess, otherDue).toFixed(2));
+          otherInvoice.amountPaid = Number(
+            (otherInvoice.amountPaid + toPay).toFixed(2),
+          );
+          excess = Number((excess - toPay).toFixed(2));
+
+          otherInvoice.paymentHistory.push({
+            amount: toPay,
+            method: method === 'balance' ? 'balance' : method,
+            date: new Date(),
+            corrected: false,
+          });
+
+          if (Math.abs(otherInvoice.amountPaid - otherInvoice.totalAmount) < 0.01) {
+            otherInvoice.status = 'paid';
+          } else {
+            otherInvoice.status = 'partially_paid';
+          }
+          await otherInvoice.save();
+        }
+
+        if (excess > 0) {
+          student.balance = Number(
+            (Number(student.balance || 0) + excess).toFixed(2),
+          );
+        }
+      }
+
       await student.save();
 
       return invoice;
@@ -468,6 +518,130 @@ export class InvoiceService {
       throw new InternalServerErrorException(
         'An error occurred while processing the payment.',
       );
+    }
+  }
+
+  async bulkPayInvoices(
+    userId: string,
+    amount: number,
+    method: 'cash' | 'online' | 'balance' | 'other',
+    useBalance: boolean = false,
+  ): Promise<{ message: string; paidInvoicesCount: number; balanceAdded: number }> {
+    try {
+      const student = await this.userModel.findById(userId);
+      if (!student) {
+        throw new NotFoundException(`Student with ID ${userId} not found.`);
+      }
+
+      // Fetch all unpaid or partially paid invoices for the user, oldest first
+      const invoices = await this.invoiceModel
+        .find({
+          user: userId,
+          status: { $in: ['unpaid', 'partially_paid'] },
+        })
+        .sort({ createdAt: 1 })
+        .exec();
+
+      if (invoices.length === 0 && amount > 0) {
+        // No invoices to pay, just add to balance
+        student.balance = Number((Number(student.balance || 0) + Number(amount)).toFixed(2));
+        await student.save();
+        return {
+          message: 'No pending invoices found. Entire amount added to balance.',
+          paidInvoicesCount: 0,
+          balanceAdded: amount,
+        };
+      }
+
+      let remainingAmount = Number(Number(amount).toFixed(2));
+      let availableBalance = useBalance ? Number(Number(student.balance || 0).toFixed(2)) : 0;
+      let invoicesPaid = 0;
+
+      for (const invoice of invoices) {
+        // If we have no money left to pay, break out
+        if (remainingAmount <= 0 && availableBalance <= 0) {
+          break;
+        }
+
+        invoice.amountPaid = Number(invoice.amountPaid) || 0;
+        invoice.totalAmount = Number(invoice.totalAmount) || 0;
+
+        const totalDue = Number((invoice.totalAmount - invoice.amountPaid).toFixed(2));
+        if (totalDue <= 0) continue;
+
+        let amountToPayForThisInvoice = 0;
+        let paymentMethodForThisInvoice = method;
+
+        // Try using balance first if requested
+        if (availableBalance > 0) {
+          const deductionFromBalance = Number(Math.min(availableBalance, totalDue).toFixed(2));
+          availableBalance = Number((availableBalance - deductionFromBalance).toFixed(2));
+          amountToPayForThisInvoice += deductionFromBalance;
+
+          invoice.paymentHistory.push({
+            amount: deductionFromBalance,
+            method: 'balance',
+            date: new Date(),
+            corrected: false,
+          });
+        }
+
+        // Use the newly provided amount if balance wasn't enough
+        const stillDue = Number((totalDue - amountToPayForThisInvoice).toFixed(2));
+        if (stillDue > 0 && remainingAmount > 0) {
+          const deductionFromAmount = Number(Math.min(remainingAmount, stillDue).toFixed(2));
+          remainingAmount = Number((remainingAmount - deductionFromAmount).toFixed(2));
+          amountToPayForThisInvoice += deductionFromAmount;
+
+          invoice.paymentHistory.push({
+            amount: deductionFromAmount,
+            method: method,
+            date: new Date(),
+            corrected: false,
+          });
+          paymentMethodForThisInvoice = method; // The primary method used for external funds
+        }
+
+        if (amountToPayForThisInvoice > 0) {
+          invoice.amountPaid = Number((invoice.amountPaid + amountToPayForThisInvoice).toFixed(2));
+
+          if (Math.abs(invoice.amountPaid - invoice.totalAmount) < 0.01) {
+            invoice.status = 'paid';
+            invoicesPaid++;
+          } else if (invoice.amountPaid > 0) {
+            invoice.status = 'partially_paid';
+          }
+          await invoice.save();
+        }
+      }
+
+      // Update student balance
+      // If we used balance, subtract what we used.
+      if (useBalance) {
+        student.balance = availableBalance; // availableBalance already has deductions applied
+      }
+
+      // If there's still remaining amount from the user's payment, add it to their balance
+      let balanceAdded = 0;
+      if (remainingAmount > 0) {
+        student.balance = Number((Number(student.balance || 0) + remainingAmount).toFixed(2));
+        balanceAdded = remainingAmount;
+      }
+
+      await student.save();
+
+      return {
+        message: 'Bulk payment processed successfully.',
+        paidInvoicesCount: invoicesPaid,
+        balanceAdded: balanceAdded,
+      };
+
+    } catch (error) {
+      console.error('Error in bulkPayInvoices:', error);
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error;
+      }
+      throw new InternalServerErrorException('An error occurred while processing the bulk payment.');
     }
   }
 
@@ -584,7 +758,7 @@ export class InvoiceService {
 
   // invoice overview= total amount, total paid, total due
   async getInvoiceOverview(
-    filter?: 'day' | 'week' | 'month',
+    filter?: 'day' | 'week' | 'month' | 'year',
     startDate?: string,
     endDate?: string,
   ): Promise<{
@@ -620,6 +794,10 @@ export class InvoiceService {
           start = new Date(now.getFullYear(), now.getMonth(), 1);
           start.setHours(0, 0, 0, 0);
           break;
+        case 'year':
+          start = new Date(now.getFullYear(), 0, 1);
+          start.setHours(0, 0, 0, 0);
+          break;
         default:
           start = new Date(0);
       }
@@ -646,6 +824,7 @@ export class InvoiceService {
         .find(matchStage)
         .populate({
           path: 'items.product',
+          model: 'Product',
           select: 'wholeSalePrice',
         })
         .lean(),
@@ -660,22 +839,33 @@ export class InvoiceService {
     ]);
 
     // Calculate total profit
-    const totalProfit = invoices.reduce((profit, invoice) => {
-      const invoiceProfit = invoice.items.reduce((itemProfit, item: any) => {
-        if (item.product && typeof item.product.wholeSalePrice === 'number') {
-          return itemProfit + (item.price - item.product.whole) * item.quantity;
-        }
-        return itemProfit;
-      }, 0);
-      return profit + invoiceProfit;
-    }, 0);
+    let totalProfit = 0;
+
+    invoices.forEach(invoice => {
+      if (!invoice.items) return;
+
+      invoice.items.forEach((item: any) => {
+        const product = item.product;
+        // Even if product is not populated or missing wholesale, 
+        // fallback to 0 wholesale price to show max possible profit 
+        // (matching getShopSalesReport behavior)
+        const wholeSalePrice = (product && typeof product.wholeSalePrice === 'number')
+          ? product.wholeSalePrice
+          : item.price; // If no wholesale price, assume it was bought at retail (0 profit)
+
+        const itemProfit = (item.price - wholeSalePrice) * item.quantity;
+        totalProfit += itemProfit;
+      });
+    });
+
+    console.log(`[Overview] Filter: ${filter}, Invoices: ${invoices.length}, TotalProfit: ${totalProfit}`);
 
     return {
       totalAmount: invoiceStats[0]?.totalAmount || 0,
       totalDue: invoiceStats[0]?.totalDue || 0,
       totalStudentBalance: studentBalance[0]?.totalBalance || 0,
       totalPaid: invoiceStats[0]?.totalPaid || 0,
-      totalProfit,
+      totalProfit: Number(totalProfit.toFixed(2)),
     };
   }
 
@@ -692,7 +882,7 @@ export class InvoiceService {
     const invoices = await this.invoiceModel
       .find({
         user: { $exists: true },
-        status: { $in: ['unpaid'] },
+        status: { $in: ['unpaid', 'partially_paid'] },
       })
       .populate({
         path: 'user',
@@ -969,7 +1159,12 @@ export class InvoiceService {
   }
 
   async getShopSalesReport() {
-    const invoices = await this.invoiceModel.find().populate('items.product'); // Fetch invoices with products
+    // Fetch all invoices and populate items.product in one go
+    const invoices = await this.invoiceModel
+      .find()
+      .populate('items.product')
+      .lean()
+      .exec();
 
     let totalProfit = 0;
     let totalRevenue = 0;
@@ -980,46 +1175,50 @@ export class InvoiceService {
     > = {};
 
     for (const invoice of invoices) {
-      for (const item of invoice.items) {
-        const product = await this.productModel.findById(item.product);
-        if (!product) {
-          throw new NotFoundException(
-            `Product with ID ${item.product} not found.`,
-          );
-        }
+      if (!invoice.items) continue;
 
-        // Ensure wholeSalePrice is defined
+      for (const item of invoice.items) {
+        const product = item.product as any;
+        if (!product) continue;
+
+        // Ensure wholeSalePrice is defined, default to 0 if not
         const wholeSalePrice = product.wholeSalePrice ?? 0;
 
-        const revenue = item.price * item.quantity;
-        const profit = (item.price - wholeSalePrice) * item.quantity;
+        const revenue = (item.price || 0) * (item.quantity || 0);
+        const profit = ((item.price || 0) - wholeSalePrice) * (item.quantity || 0);
 
         // Update totals
         totalRevenue += revenue;
         totalProfit += profit;
-        totalProductsSold += item.quantity;
+        totalProductsSold += item.quantity || 0;
+
+        const productId = product._id ? product._id.toString() : 'unknown';
 
         // Track per-product sales
-        if (!productSales[product._id.toString()]) {
-          productSales[product._id.toString()] = {
-            name: product.title,
+        if (!productSales[productId]) {
+          productSales[productId] = {
+            name: product.title || 'Unknown Product',
             quantity: 0,
             revenue: 0,
             profit: 0,
           };
         }
 
-        productSales[product._id.toString()].quantity += item.quantity;
-        productSales[product._id.toString()].revenue += revenue;
-        productSales[product._id.toString()].profit += profit;
+        productSales[productId].quantity += item.quantity || 0;
+        productSales[productId].revenue += revenue;
+        productSales[productId].profit += profit;
       }
     }
 
     return {
-      totalProfit,
-      totalRevenue,
+      totalProfit: Number(totalProfit.toFixed(2)),
+      totalRevenue: Number(totalRevenue.toFixed(2)),
       totalProductsSold,
-      productSales: Object.values(productSales),
+      productSales: Object.values(productSales).map(ps => ({
+        ...ps,
+        revenue: Number(ps.revenue.toFixed(2)),
+        profit: Number(ps.profit.toFixed(2))
+      })),
     };
   }
 

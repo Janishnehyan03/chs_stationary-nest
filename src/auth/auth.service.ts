@@ -1,31 +1,31 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
-import * as argon2 from 'argon2';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class AuthService {
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
-  ) {}
+  ) { }
 
   async signIn(
     username: string,
     pass: string,
     role: string,
   ): Promise<{ access_token: string }> {
-    // ✅ Fetch user from DB
     const user = await this.usersService.findForLogin(username, role);
-
-    // 🔴 Ensure user exists before checking password
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // ✅ Securely compare password using argon2
-    const isPasswordValid = await argon2.verify(user.password, pass);
-   
+    if (!user.password) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    const isPasswordValid = await bcrypt.compare(pass, user.password);
+
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }

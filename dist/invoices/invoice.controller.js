@@ -81,6 +81,9 @@ let InvoiceController = class InvoiceController {
     payInvoice(id, amount, method, useBalance = false) {
         return this.invoiceService.payInvoice(id, amount, method, useBalance);
     }
+    bulkPayInvoices(userId, amount, method, useBalance = false) {
+        return this.invoiceService.bulkPayInvoices(userId, amount, method, useBalance);
+    }
     editPayment(invoiceId, paymentId, newAmount, newMethod) {
         return this.invoiceService.editPayment(invoiceId, paymentId, newAmount, newMethod);
     }
@@ -213,6 +216,18 @@ __decorate([
     __metadata("design:paramtypes", [String, Number, String, Boolean]),
     __metadata("design:returntype", void 0)
 ], InvoiceController.prototype, "payInvoice", null);
+__decorate([
+    (0, common_1.Patch)('bulk-pay/:userId'),
+    (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
+    __param(0, (0, common_1.Param)('userId')),
+    __param(1, (0, common_1.Body)('amount')),
+    __param(2, (0, common_1.Body)('method')),
+    __param(3, (0, common_1.Body)('useBalance')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Number, String, Boolean]),
+    __metadata("design:returntype", void 0)
+], InvoiceController.prototype, "bulkPayInvoices", null);
 __decorate([
     (0, common_1.Patch)('edit-payment/:invoiceId/:paymentId'),
     (0, roles_decorator_1.Roles)(roles_enum_1.Role.Admin),

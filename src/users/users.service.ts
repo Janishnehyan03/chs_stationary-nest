@@ -8,12 +8,12 @@ import {
 import { Model } from 'mongoose';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { User, UserDocument } from './schemas/user.schema';
-import * as argon2 from 'argon2';
+import * as bcrypt from 'bcrypt';
 import { InjectModel } from '@nestjs/mongoose';
 
 @Injectable()
 export class UsersService {
-  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
+  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) { }
 
   async createUser(createUserDto: CreateUserDto): Promise<{ message: string }> {
     const { name, password, role } = createUserDto;
@@ -23,7 +23,7 @@ export class UsersService {
       throw new BadRequestException('User already exists');
     }
 
-    const hashPassword = await argon2.hash(password);
+    const hashPassword = await bcrypt.hash(password, 10);
 
     const newUser = new this.userModel({
       name,
@@ -136,7 +136,7 @@ export class UsersService {
 
     // Update password if provided
     if (password) {
-      user.password = await argon2.hash(password);
+      user.password = await bcrypt.hash(password, 10);
     }
 
     // Save the updated user

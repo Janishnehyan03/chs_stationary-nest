@@ -16,7 +16,7 @@ exports.UsersService = void 0;
 const common_1 = require("@nestjs/common");
 const mongoose_1 = require("mongoose");
 const user_schema_1 = require("./schemas/user.schema");
-const argon2 = require("argon2");
+const bcrypt = require("bcrypt");
 const mongoose_2 = require("@nestjs/mongoose");
 let UsersService = class UsersService {
     userModel;
@@ -29,7 +29,7 @@ let UsersService = class UsersService {
         if (existingUser) {
             throw new common_1.BadRequestException('User already exists');
         }
-        const hashPassword = await argon2.hash(password);
+        const hashPassword = await bcrypt.hash(password, 10);
         const newUser = new this.userModel({
             name,
             password: hashPassword,
@@ -119,7 +119,7 @@ let UsersService = class UsersService {
             user.permissions = filteredPermissions;
         }
         if (password) {
-            user.password = await argon2.hash(password);
+            user.password = await bcrypt.hash(password, 10);
         }
         await user.save();
         return { message: 'User updated successfully' };

@@ -6,11 +6,11 @@ export declare class Class {
     section: string;
     teacher: Types.ObjectId;
 }
-export declare const ClassSchema: import("mongoose").Schema<Class, import("mongoose").Model<Class, any, any, any, Document<unknown, any, Class> & Class & {
+export declare const ClassSchema: import("mongoose").Schema<Class, import("mongoose").Model<Class, any, any, any, Document<unknown, any, Class, any, {}> & Class & {
     _id: Types.ObjectId;
 } & {
     __v: number;
-}, any>, {}, {}, {}, {}, import("mongoose").DefaultSchemaOptions, Class, Document<unknown, {}, import("mongoose").FlatRecord<Class>> & import("mongoose").FlatRecord<Class> & {
+}, any>, {}, {}, {}, {}, import("mongoose").DefaultSchemaOptions, Class, Document<unknown, {}, import("mongoose").FlatRecord<Class>, {}, import("mongoose").DefaultSchemaOptions> & import("mongoose").FlatRecord<Class> & {
     _id: Types.ObjectId;
 } & {
     __v: number;

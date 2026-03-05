@@ -8,12 +8,8 @@ export class User {
   @Prop({ required: true })
   name: string;
 
-  @Prop({
-    required: function () {
-      return this.role === 'admin'; // Required only for students
-    },
-  })
-  password: string;
+  @Prop({ required: false })
+  password?: string;
 
   @Prop({
     required: true,
@@ -27,18 +23,17 @@ export class User {
   @Prop({
     unique: true,
     sparse: true, // Allows null/undefined for non-student roles
-    required: function () {
-      return this.role === 'student'; // Required only for students
-    },
   })
   admissionNumber?: string;
 
   @Prop({
+    sparse: true, // Allows null/undefined for non-student roles
+  })
+  rollNumber?: string;
+
+  @Prop({
     type: Types.ObjectId,
     ref: 'Class',
-    required: function () {
-      return this.role === 'student'; // Required only for students
-    },
   })
   class?: Types.ObjectId;
 
