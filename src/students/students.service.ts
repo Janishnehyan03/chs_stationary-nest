@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Invoice } from '../invoices/schemas/invoice.schema';
@@ -13,8 +13,13 @@ export class StudentsService {
 
   // Create a single student
   async createStudent(studentData: Partial<User>): Promise<User> {
+    if (!studentData.rollNumber || !`${studentData.rollNumber}`.trim()) {
+      throw new BadRequestException('rollNumber is required');
+    }
+
     const newStudent = new this.userModel({
       ...studentData,
+      rollNumber: `${studentData.rollNumber}`.trim(),
       role: 'student', // Ensure the role is set to 'student'
     });
     return newStudent.save();
@@ -22,8 +27,19 @@ export class StudentsService {
 
   // Bulk create students
   async createBulkStudents(studentData: Partial<User>[]): Promise<User[]> {
+    const studentsWithoutRollNumber = studentData.filter(
+      (student) => !student.rollNumber || !`${student.rollNumber}`.trim(),
+    );
+
+    if (studentsWithoutRollNumber.length > 0) {
+      throw new BadRequestException(
+        'rollNumber is required for every student in bulk import',
+      );
+    }
+
     const studentsWithRole = studentData.map((student) => ({
       ...student,
+      rollNumber: `${student.rollNumber}`.trim(),
       role: 'student', // Ensure the role is set to 'student'
     }));
     return this.userModel.insertMany(studentsWithRole) as unknown as User[];
@@ -102,6 +118,17 @@ export class StudentsService {
 
   // Update student
   async updateStudent(id: string, updateData: Partial<User>): Promise<User> {
+    if (
+      Object.prototype.hasOwnProperty.call(updateData, 'rollNumber') &&
+      (!updateData.rollNumber || !`${updateData.rollNumber}`.trim())
+    ) {
+      throw new BadRequestException('rollNumber cannot be empty');
+    }
+
+    if (updateData.rollNumber) {
+      updateData.rollNumber = `${updateData.rollNumber}`.trim();
+    }
+
     const updatedStudent = await this.userModel
       .findOneAndUpdate(
         { _id: id, role: 'student' }, // Filter by role 'student'

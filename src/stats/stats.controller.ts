@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, UseGuards } from '@nestjs/common';
 import { StatsService } from './stats.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../roles/roles.decorator';
@@ -14,5 +14,19 @@ export class StatsController {
   @UseGuards(AuthGuard, RolesGuard)
   async getStats() {
     return this.dashboardService.getDashboardStats();
+  }
+
+  @Delete('danger-zone/students')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async deleteAllStudents() {
+    return this.dashboardService.deleteAllStudents();
+  }
+
+  @Delete('danger-zone/all')
+  @Roles(Role.Admin)
+  @UseGuards(AuthGuard, RolesGuard)
+  async deleteAllAcademicData() {
+    return this.dashboardService.deleteAllAcademicData();
   }
 }
